@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import ffmpegPath from 'ffmpeg-static';
-import { SERVER_ROOT } from '../config/env.js';
 
 export const MAX_SECONDS = 90;
-const TMP_DIR = path.join(SERVER_ROOT, 'tmp');
+// The OS temp folder: works on Windows and on Vercel (where only /tmp is writable).
+const TMP_DIR = path.join(os.tmpdir(), 'ops-videos');
 
 // File name rule from the requirements: AWB_CustomerName_ProductName.mp4
 // Spaces become "-", characters Windows/WorkDrive reject are removed.
@@ -25,20 +26,26 @@ function runFfmpeg(args) {
   });
 }
 
-// Converts any browser recording (WebM or MP4) to a widely playable MP4
-// (H.264 video + AAC audio), capped at 90 seconds. Returns the MP4 bytes.
-export async function toMp4(inputBuffer) {
+// Produces an MP4 capped at 90 seconds. Returns the MP4 bytes.
+// - MP4 input (most phones/Chrome): video is copied as-is, only audio is made AAC.
+//   This takes seconds, which matters on Vercel's time limits.
+// - Anything else (WebM, MOV…): full conversion to H.264 + AAC.
+export async function toMp4(inputBuffer, contentType = '') {
   await fs.mkdir(TMP_DIR, { recursive: true });
   const id = crypto.randomUUID();
   const inFile = path.join(TMP_DIR, `${id}.in`);
   const outFile = path.join(TMP_DIR, `${id}.mp4`);
+  const isMp4 = /^video\/mp4\b/i.test(contentType);
+  const videoArgs = isMp4
+    ? ['-c:v', 'copy']
+    : ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '27', '-maxrate', '2500k', '-bufsize', '5000k',
+       '-pix_fmt', 'yuv420p', '-vf', "scale='min(1280,iw)':-2"];
   try {
     await fs.writeFile(inFile, inputBuffer);
     await runFfmpeg([
       '-y', '-i', inFile,
       '-t', String(MAX_SECONDS),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p',
-      '-vf', "scale='min(1280,iw)':-2",
+      ...videoArgs,
       '-c:a', 'aac', '-b:a', '96k',
       '-movflags', '+faststart',
       outFile,

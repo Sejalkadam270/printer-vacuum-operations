@@ -57,6 +57,12 @@ Not yet built: admin assignment, video recording + WorkDrive upload, labels, age
 
 Never commit `server/.env` or paste its values into chat.
 
+## Deploying on Vercel (website + API together)
+
+- `vercel.json` builds `client/` as the website and serves `server/` through `api/index.js` at `/api/*`.
+- Videos: Vercel rejects requests over 4.5 MB, so on Vercel the browser uploads the video to a **Vercel Blob** store first; the API then converts it to MP4, sends it to WorkDrive and deletes the Blob copy. Locally (no `BLOB_READ_WRITE_TOKEN`) videos are uploaded directly.
+- Settings: add the `server/.env` values as Vercel Environment Variables (with `DATA_SOURCE=zoho` and a new `JWT_SECRET`), and connect a **private** Blob store to the project.
+
 ## Camera note
 
 Browsers only allow the camera on `https://` or `http://localhost`. Phones on the same Wi-Fi opening `http://<pc-ip>:5173` will not get the camera (USB scanner and typing still work). HTTPS is set up at deployment.

@@ -1,0 +1,9 @@
+{
+  "name": "printer-vacuum-operations",
+  "private": true,
+  "type": "module",
+  "description": "Root package for Vercel: the website is in client/, the API in server/ (served through api/index.js).",
+  "scripts": {
+    "build": "npm run build --prefix client"
+  }
+}

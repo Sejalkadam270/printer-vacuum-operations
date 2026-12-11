@@ -11,6 +11,9 @@ router.get('/config', (req, res) => {
     statuses: STATUSES,
     issueCategories: ISSUE_CATEGORIES,
     awbPattern: AWB_PATTERN.source,
+    // 'blob' on Vercel (uploads go through Vercel Blob), 'direct' on a normal server.
+    videoUpload: process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'direct',
+    blobAccess: process.env.BLOB_ACCESS || 'private',
   });
 });
 

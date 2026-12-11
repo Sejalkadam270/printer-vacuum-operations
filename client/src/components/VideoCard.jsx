@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getToken } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
 
 const MAX_SECONDS = 90;
@@ -63,8 +64,38 @@ function uploadVideo(reportId, blob, onProgress) {
   });
 }
 
+// On Vercel: requests over 4.5 MB are rejected, so the video goes straight from the
+// browser to Vercel Blob, then the server takes it from there to WorkDrive.
+async function uploadViaBlob(reportId, blob, access, onProgress) {
+  const { upload } = await import('@vercel/blob/client');
+  const type = (blob.type || 'video/webm').split(';')[0];
+  const ext = type.includes('mp4') ? 'mp4' : type.includes('quicktime') ? 'mov' : 'webm';
+  const id = encodeURIComponent(reportId);
+  const auth = { Authorization: `Bearer ${getToken()}` };
+  const file = new File([blob], `video.${ext}`, { type });
+
+  const uploaded = await upload(`videos/${reportId}/video.${ext}`, file, {
+    access,
+    handleUploadUrl: `/api/reports/${id}/video/blob-token`,
+    headers: auth,
+    multipart: file.size > 8 * 1024 * 1024,
+    onUploadProgress: ({ percentage }) => onProgress(Math.round(percentage)),
+  });
+  onProgress(100);
+
+  const res = await fetch(`/api/reports/${id}/video/from-blob`, {
+    method: 'POST',
+    headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: uploaded.url, contentType: type }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `Saving the video failed (${res.status})`);
+  return body;
+}
+
 // Step 8: record up to 90 s, preview / retake, upload to Zoho WorkDrive.
 export default function VideoCard({ report, onUploaded }) {
+  const { appConfig } = useAuth();
   const [mode, setMode] = useState('idle'); // idle | recording | preview | uploading | processing
   const [seconds, setSeconds] = useState(0);
   const [previewUrl, setPreviewUrl] = useState('');
@@ -167,10 +198,13 @@ export default function VideoCard({ report, onUploaded }) {
     setProgress(0);
     setMode('uploading');
     try {
-      const updated = await uploadVideo(report.ReportID, blobRef.current, (p) => {
+      const onProgress = (p) => {
         setProgress(p);
         if (p >= 100) setMode('processing');
-      });
+      };
+      const updated = appConfig?.videoUpload === 'blob'
+        ? await uploadViaBlob(report.ReportID, blobRef.current, appConfig.blobAccess, onProgress)
+        : await uploadVideo(report.ReportID, blobRef.current, onProgress);
       setMessage('Video uploaded to Zoho WorkDrive.');
       setMode('idle');
       if (previewUrl) URL.revokeObjectURL(previewUrl);
