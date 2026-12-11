@@ -1,0 +1,98 @@
+import { TABS, normalizeRow } from './schema.js';
+import { createSerialQueue } from '../../utils/serialQueue.js';
+import * as sheet from '../zoho/sheet.js';
+
+// Zoho Sheet-backed store. Same interface as mockStore.
+// Reads are cached briefly to stay within Zoho API limits; every write clears the cache.
+
+const CACHE_TTL_MS = 30 * 1000;
+const cache = new Map(); // tab -> { at, rows }
+const enqueue = createSerialQueue();
+
+async function readTab(tab) {
+  const hit = cache.get(tab);
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.rows;
+  const rows = (await sheet.fetchRecords(tab)).map((r) => normalizeRow(tab, r));
+  cache.set(tab, { at: Date.now(), rows });
+  return rows;
+}
+
+const invalidate = (tab) => cache.delete(tab);
+
+// Zoho Sheet turns text that looks like a date or number into a date/number value
+// (dates get reformatted, long AWB/phone numbers can lose digits). A leading
+// apostrophe keeps the cell as plain text; Zoho strips it when reading back.
+function asText(row) {
+  return Object.fromEntries(
+    Object.entries(row).map(([k, v]) => [k, typeof v === 'string' && /^[+\d]/.test(v) ? `'${v}` : v])
+  );
+}
+
+async function append(tab, row) {
+  return enqueue(async () => {
+    const normalized = normalizeRow(tab, row);
+    await sheet.addRecords(tab, [asText(normalized)]);
+    invalidate(tab);
+    return normalized;
+  });
+}
+
+export const zohoSheetStore = {
+  name: 'zoho',
+
+  async listUsers() {
+    return readTab(TABS.users);
+  },
+  async findUserByUsername(username) {
+    const users = await readTab(TABS.users);
+    return users.find((u) => u.Username.toLowerCase() === String(username).toLowerCase()) || null;
+  },
+  async getUser(id) {
+    return (await readTab(TABS.users)).find((u) => u.UserID === id) || null;
+  },
+  async createUser(user) {
+    return append(TABS.users, user);
+  },
+
+  async listReports() {
+    return readTab(TABS.reports);
+  },
+  async getReport(id) {
+    return (await readTab(TABS.reports)).find((r) => r.ReportID === id) || null;
+  },
+  async findReportsByAwb(awb) {
+    const target = String(awb).toUpperCase();
+    return (await readTab(TABS.reports)).filter((r) => r.AWB.toUpperCase() === target);
+  },
+  async createReport(report) {
+    return append(TABS.reports, report);
+  },
+  async updateReport(id, patch) {
+    return enqueue(async () => {
+      invalidate(TABS.reports);
+      const current = (await readTab(TABS.reports)).find((r) => r.ReportID === id);
+      if (!current) return null;
+      const merged = normalizeRow(TABS.reports, { ...current, ...patch });
+      const changed = Object.fromEntries(Object.entries(merged).filter(([k, v]) => current[k] !== v));
+      if (Object.keys(changed).length) {
+        await sheet.updateRecords(TABS.reports, sheet.criteriaEquals('ReportID', id), asText(changed));
+      }
+      invalidate(TABS.reports);
+      return merged;
+    });
+  },
+
+  async addStatusHistory(entry) {
+    await append(TABS.statusHistory, entry);
+  },
+  async listStatusHistory(reportId) {
+    return (await readTab(TABS.statusHistory)).filter((h) => h.ReportID === reportId);
+  },
+
+  async addAssignment(entry) {
+    await append(TABS.assignments, entry);
+  },
+  async listAssignments(reportId) {
+    return (await readTab(TABS.assignments)).filter((a) => a.ReportID === reportId);
+  },
+};

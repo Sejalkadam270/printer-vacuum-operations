@@ -1,0 +1,239 @@
+import { useEffect, useRef, useState } from 'react';
+import { getToken } from '../api/client.js';
+import { formatDateTime } from '../utils/format.js';
+
+const MAX_SECONDS = 90;
+const MIME_CHOICES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+
+function pickMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  return MIME_CHOICES.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+}
+
+// Opens the camera with sound; if there is no microphone, falls back to video only.
+async function openCamera() {
+  const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+  try {
+    return { stream: await navigator.mediaDevices.getUserMedia({ video, audio: true }), withAudio: true };
+  } catch (err) {
+    if (!['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(err.name)) throw err;
+    return { stream: await navigator.mediaDevices.getUserMedia({ video }), withAudio: false };
+  }
+}
+
+function cameraErrorMessage(err) {
+  switch (err.name) {
+    case 'NotFoundError':
+      return 'No camera was found on this device. Connect a webcam, use a phone or tablet, or choose a video file instead.';
+    case 'NotAllowedError':
+      return 'Camera permission is blocked. Click the camera icon in the browser address bar, allow the camera, and try again.';
+    case 'NotReadableError':
+      return 'The camera is being used by another app (for example Teams or Zoom). Close it and try again.';
+    default:
+      return `Could not open the camera: ${err.message}`;
+  }
+}
+
+function videoDuration(blob) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); resolve(v.duration); };
+    v.onerror = () => resolve(NaN);
+    v.src = URL.createObjectURL(blob);
+  });
+}
+
+// Uploads with progress (fetch has no upload progress).
+function uploadVideo(reportId, blob, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/reports/${encodeURIComponent(reportId)}/video`);
+    xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
+    xhr.setRequestHeader('Content-Type', (blob.type || 'video/webm').split(';')[0]);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => {
+      let body = {};
+      try { body = JSON.parse(xhr.responseText); } catch { /* ignore */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+      else reject(new Error(body.error || `Upload failed (${xhr.status})`));
+    };
+    xhr.onerror = () => reject(new Error('Network error while uploading'));
+    xhr.send(blob);
+  });
+}
+
+// Step 8: record up to 90 s, preview / retake, upload to Zoho WorkDrive.
+export default function VideoCard({ report, onUploaded }) {
+  const [mode, setMode] = useState('idle'); // idle | recording | preview | uploading | processing
+  const [seconds, setSeconds] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [progress, setProgress] = useState(0);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+
+  const liveRef = useRef(null);
+  const streamRef = useRef(null);
+  const recorderRef = useRef(null);
+  const chunksRef = useRef([]);
+  const blobRef = useRef(null);
+  const timerRef = useRef(null);
+
+  const stopStream = () => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    clearInterval(timerRef.current);
+  };
+
+  // Attach the camera to the live view once the recording screen is shown.
+  useEffect(() => {
+    if (mode === 'recording' && liveRef.current && streamRef.current) liveRef.current.srcObject = streamRef.current;
+  }, [mode]);
+
+  useEffect(() => () => {
+    stopStream();
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const start = async () => {
+    setError('');
+    setMessage('');
+    const mime = pickMime();
+    if (mime === null) return setError('This browser cannot record video.');
+    if (!window.isSecureContext) return setError('The camera needs a secure (https) connection.');
+    try {
+      const { stream, withAudio } = await openCamera();
+      streamRef.current = stream;
+      if (!withAudio) setMessage('No microphone found: recording video without sound.');
+
+      chunksRef.current = [];
+      const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2_500_000 });
+      rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
+      rec.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || mime || 'video/webm' });
+        blobRef.current = blob;
+        setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
+        stopStream();
+        setMode('preview');
+      };
+      recorderRef.current = rec;
+      rec.start(1000);
+
+      setSeconds(0);
+      setMode('recording');
+      const startedAt = Date.now();
+      timerRef.current = setInterval(() => {
+        const s = Math.floor((Date.now() - startedAt) / 1000);
+        setSeconds(s);
+        if (s >= MAX_SECONDS) stop();
+      }, 250);
+    } catch (err) {
+      stopStream();
+      setError(cameraErrorMessage(err));
+    }
+  };
+
+  // Alternative to the live camera: pick a video file (on phones this can open the camera app).
+  const chooseFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    setMessage('');
+    if (!file.type.startsWith('video/')) return setError('Please choose a video file.');
+    const duration = await videoDuration(file);
+    if (duration > MAX_SECONDS + 0.5) {
+      return setError(`This video is ${Math.round(duration)} seconds long. The limit is ${MAX_SECONDS} seconds.`);
+    }
+    blobRef.current = file;
+    setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(file); });
+    setMode('preview');
+  };
+
+  const stop = () => {
+    clearInterval(timerRef.current);
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+  };
+
+  const retake = () => {
+    blobRef.current = null;
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl('');
+    start();
+  };
+
+  const upload = async () => {
+    setError('');
+    setProgress(0);
+    setMode('uploading');
+    try {
+      const updated = await uploadVideo(report.ReportID, blobRef.current, (p) => {
+        setProgress(p);
+        if (p >= 100) setMode('processing');
+      });
+      setMessage('Video uploaded to Zoho WorkDrive.');
+      setMode('idle');
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      setPreviewUrl('');
+      blobRef.current = null;
+      onUploaded(updated);
+    } catch (err) {
+      setError(err.message);
+      setMode('preview');
+    }
+  };
+
+  const remaining = MAX_SECONDS - seconds;
+
+  return (
+    <section className="card">
+      <h2>Video (up to {MAX_SECONDS} seconds)</h2>
+
+      {report.VideoURL && mode === 'idle' && (
+        <div className="alert success">
+          Video saved {formatDateTime(report.VideoUploadedAt)} ·{' '}
+          <a href={report.VideoURL} target="_blank" rel="noreferrer">Open in WorkDrive</a>
+        </div>
+      )}
+
+      {mode === 'recording' && (
+        <div className="recorder">
+          <video ref={liveRef} autoPlay muted playsInline />
+          <div className="rec-bar">
+            <span className="rec-dot" /> Recording {seconds}s · {remaining}s left
+            <button className="btn primary small" onClick={stop}>Stop</button>
+          </div>
+        </div>
+      )}
+
+      {(mode === 'preview' || mode === 'uploading' || mode === 'processing') && previewUrl && (
+        <div className="recorder">
+          <video src={previewUrl} controls playsInline />
+        </div>
+      )}
+
+      {mode === 'uploading' && <p className="small">Uploading… {progress}%</p>}
+      {mode === 'processing' && <p className="small">Converting to MP4 and saving to WorkDrive… this can take up to a minute.</p>}
+      {message && <div className="alert success">{message}</div>}
+      {error && <div className="alert error">{error}</div>}
+
+      <div className="actions">
+        {(mode === 'idle' || mode === 'preview') && (
+          <label className="btn ghost file-btn">
+            Choose video file
+            <input type="file" accept="video/*" capture="environment" onChange={chooseFile} hidden />
+          </label>
+        )}
+        {mode === 'idle' && (
+          <button className="btn primary" onClick={start}>{report.VideoURL ? 'Record new video' : 'Create video'}</button>
+        )}
+        {mode === 'preview' && (
+          <>
+            <button className="btn ghost" onClick={retake}>Record again</button>
+            <button className="btn primary" onClick={upload}>Upload to WorkDrive</button>
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

@@ -1,0 +1,23 @@
+import { Router } from 'express';
+import { PRODUCT_TYPES, STATUSES, ISSUE_CATEGORIES, AWB_PATTERN } from '../config/constants.js';
+import { store } from '../services/store/index.js';
+import { asyncHandler } from '../middleware/errors.js';
+
+const router = Router();
+
+router.get('/config', (req, res) => {
+  res.json({
+    productTypes: Object.values(PRODUCT_TYPES),
+    statuses: STATUSES,
+    issueCategories: ISSUE_CATEGORIES,
+    awbPattern: AWB_PATTERN.source,
+  });
+});
+
+// Agents list (for showing names next to IDs). No password hashes leave the server.
+router.get('/agents', asyncHandler(async (req, res) => {
+  const users = await store.listUsers();
+  res.json(users.map((u) => ({ id: u.UserID, name: u.Name, role: u.Role, active: u.Active !== 'No' })));
+}));
+
+export default router;

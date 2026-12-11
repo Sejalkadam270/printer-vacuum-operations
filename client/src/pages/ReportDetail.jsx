@@ -1,0 +1,183 @@
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { api } from '../api/client.js';
+import { useAuth } from '../context/AuthContext.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
+import ProductImage from '../components/ProductImage.jsx';
+import AssignmentCard from '../components/AssignmentCard.jsx';
+import VideoCard from '../components/VideoCard.jsx';
+import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
+
+function IssueForm({ report, categories, onSaved }) {
+  const [issueFound, setIssueFound] = useState(report.IssueFound || '');
+  const [category, setCategory] = useState(report.IssueCategory || '');
+  const [description, setDescription] = useState(report.IssueDescription || '');
+  const [errors, setErrors] = useState({});
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const save = async (e) => {
+    e.preventDefault();
+    const local = {};
+    if (!issueFound) local.issueFound = 'Choose Yes or No';
+    if (issueFound === 'Yes' && !category) local.issueCategory = 'Select an issue category';
+    if (issueFound === 'Yes' && description.trim().length < 5) local.issueDescription = 'Describe the issue (at least 5 characters)';
+    setErrors(local);
+    setMessage('');
+    if (Object.keys(local).length) return;
+
+    setBusy(true);
+    try {
+      const updated = await api.saveIssue(report.ReportID, { issueFound, issueCategory: category, issueDescription: description });
+      setMessage('Issue details saved.');
+      onSaved(updated);
+    } catch (err) {
+      setErrors(err.body?.fields || {});
+      setMessage(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="card" onSubmit={save}>
+      <h2>Issue report</h2>
+      <fieldset className="radio-row">
+        <legend>Issue found? *</legend>
+        {['Yes', 'No'].map((v) => (
+          <label key={v} className="check">
+            <input type="radio" name="issueFound" value={v} checked={issueFound === v} onChange={() => setIssueFound(v)} /> {v}
+          </label>
+        ))}
+        {errors.issueFound && <span className="field-error">{errors.issueFound}</span>}
+      </fieldset>
+
+      {issueFound === 'Yes' && (
+        <label>
+          Issue category *
+          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+            <option value="">Select…</option>
+            {categories.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          {errors.issueCategory && <span className="field-error">{errors.issueCategory}</span>}
+        </label>
+      )}
+
+      <label>
+        Description {issueFound === 'Yes' ? '*' : '(optional)'}
+        <textarea rows={4} value={description} onChange={(e) => setDescription(e.target.value)} />
+        {errors.issueDescription && <span className="field-error">{errors.issueDescription}</span>}
+      </label>
+
+      {message && <div className={`alert ${Object.keys(errors).length ? 'error' : 'success'}`}>{message}</div>}
+      <div className="actions">
+        <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Save issue details'}</button>
+      </div>
+    </form>
+  );
+}
+
+export default function ReportDetail() {
+  const { id } = useParams();
+  const { appConfig, agentName } = useAuth();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = () => api.getReport(id).then(setData).catch((e) => setError(e.message));
+  useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error && !data) return <div className="alert error">{error}</div>;
+  if (!data) return <p className="muted">Loading…</p>;
+  const { report, history } = data;
+
+  const changeStatus = async (status) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api.setStatus(report.ReportID, status, notes);
+      setNotes('');
+      await load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>Report {report.ReportID}</h1>
+        <StatusBadge status={report.HandlingStatus} />
+      </div>
+      {error && <div className="alert error">{error}</div>}
+
+      <div className="detail-grid">
+        <section className="card">
+          <div className="product-head">
+            <ProductImage type={report.ProductType} size={56} />
+            <h2>{PRODUCT_LABELS[report.ProductType]}</h2>
+          </div>
+          <dl className="details">
+            <dt>AWB</dt><dd>{report.AWB}</dd>
+            <dt>Customer</dt><dd>{report.CustomerName}</dd>
+            <dt>Customer number</dt><dd>{report.CustomerPhone || '—'}</dd>
+            <dt>Product</dt><dd>{report.ProductName}</dd>
+            <dt>Details from</dt><dd>{report.DetailsSource === 'crm' ? 'Zoho CRM' : 'Manual entry'}</dd>
+            <dt>Created</dt><dd>{formatDateTime(report.CreatedAt)} by {agentName(report.CreatedBy)}</dd>
+          </dl>
+        </section>
+
+        <section className="card">
+          <h2>Product inspection</h2>
+          <p className="muted small">Set the handling status. Every change is recorded below.</p>
+          <div className="status-buttons">
+            {appConfig?.statuses.map((s) => (
+              <button
+                key={s}
+                className={`btn ${report.HandlingStatus === s ? 'primary' : 'ghost'}`}
+                disabled={busy || report.HandlingStatus === s}
+                onClick={() => changeStatus(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <label>
+            Inspection notes (saved with the next status change)
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+          </label>
+          <h3>Status history</h3>
+          <ol className="timeline">
+            {history.map((h, i) => (
+              <li key={i}>
+                <strong>{h.FromStatus ? `${h.FromStatus} → ${h.ToStatus}` : h.ToStatus}</strong>
+                <span className="muted small"> · {formatDateTime(h.ChangedAt)} · {agentName(h.ChangedBy)}</span>
+                {h.Notes && <div className="small">{h.Notes}</div>}
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
+
+      <IssueForm
+        key={report.ReportID}
+        report={report}
+        categories={appConfig?.issueCategories[report.ProductType] || []}
+        onSaved={(updated) => setData((d) => ({ ...d, report: updated }))}
+      />
+
+      <div className="detail-grid">
+        <AssignmentCard report={report} assignments={data.assignments || []} onChanged={load} />
+        <VideoCard report={report} onUploaded={(updated) => setData((d) => ({ ...d, report: updated }))} />
+      </div>
+
+      <section className="card muted-card">
+        <h2>Coming next</h2>
+        <p className="muted small">Label printing and the agent performance dashboard will be added in the next phases.</p>
+      </section>
+    </>
+  );
+}
