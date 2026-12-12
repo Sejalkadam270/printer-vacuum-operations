@@ -9,6 +9,8 @@ import VideoCard from '../components/VideoCard.jsx';
 import LabelCard from '../components/LabelCard.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
+const WAREHOUSE = 'Sent to Warehouse';
+
 function IssueForm({ report, categories, onSaved }) {
   const [issueFound, setIssueFound] = useState(report.IssueFound || '');
   const [category, setCategory] = useState(report.IssueCategory || '');
@@ -93,6 +95,13 @@ export default function ReportDetail() {
   if (!data) return <p className="muted">Loading…</p>;
   const { report, history } = data;
 
+  // Sent to Warehouse needs the issue report and video first (the server checks this too).
+  const warehouseMissing = [
+    !['Yes', 'No'].includes(report.IssueFound) && 'Issue report',
+    !report.VideoURL && 'Video',
+  ].filter(Boolean);
+  const blocked = (s) => s === WAREHOUSE && warehouseMissing.length > 0;
+
   const changeStatus = async (status) => {
     setBusy(true);
     setError('');
@@ -139,13 +148,19 @@ export default function ReportDetail() {
               <button
                 key={s}
                 className={`btn ${report.HandlingStatus === s ? 'primary' : 'ghost'}`}
-                disabled={busy || report.HandlingStatus === s}
+                disabled={busy || report.HandlingStatus === s || blocked(s)}
+                title={blocked(s) ? `Save first: ${warehouseMissing.join(', ')}` : undefined}
                 onClick={() => changeStatus(s)}
               >
                 {s}
               </button>
             ))}
           </div>
+          {report.HandlingStatus !== WAREHOUSE && warehouseMissing.length > 0 && (
+            <p className="muted small">
+              To send to warehouse, first save: <strong>{warehouseMissing.join(' and ')}</strong>.
+            </p>
+          )}
           <label>
             Inspection notes (saved with the next status change)
             <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />

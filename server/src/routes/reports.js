@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
-import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES } from '../config/constants.js';
+import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES, WAREHOUSE_STATUS, warehouseBlockers } from '../config/constants.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { newId, nowStamp } from '../utils/ids.js';
@@ -149,6 +149,12 @@ router.patch('/:id/status', asyncHandler(async (req, res) => {
   const { status, notes } = statusSchema.parse(req.body);
   const report = await getOr404(req.params.id);
   if (report.HandlingStatus === status) return res.json(report);
+  if (status === WAREHOUSE_STATUS) {
+    const blockers = warehouseBlockers(report);
+    if (blockers.length) {
+      throw new HttpError(400, `Before sending to warehouse, save: ${blockers.join(' and ')}`);
+    }
+  }
 
   const now = nowStamp();
   const updated = await store.updateReport(report.ReportID, {

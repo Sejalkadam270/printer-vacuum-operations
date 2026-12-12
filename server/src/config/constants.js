@@ -34,3 +34,10 @@ export function missingSteps(report) {
   return missing;
 }
 export const isFullyDocumented = (report) => missingSteps(report).length === 0;
+
+// A product may only be Sent to Warehouse once its issue report and video are saved,
+// because after it leaves there is no way to record its condition.
+export const WAREHOUSE_STATUS = 'Sent to Warehouse';
+export function warehouseBlockers(report) {
+  return missingSteps(report).filter((step) => step !== 'Status');
+}

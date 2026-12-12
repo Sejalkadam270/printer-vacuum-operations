@@ -304,7 +304,7 @@ export default function VideoCard({ report, onUploaded }) {
         {(mode === 'idle' || mode === 'preview') && (
           <label className="btn ghost file-btn">
             Choose video file
-            <input type="file" accept="video/*" capture="environment" onChange={chooseFile} hidden />
+            <input type="file" accept="video/*" onChange={chooseFile} hidden />
           </label>
         )}
         {mode === 'idle' && (
