@@ -7,6 +7,7 @@ import ProductSelect from './pages/ProductSelect.jsx';
 import ProductHistory from './pages/ProductHistory.jsx';
 import NewReport from './pages/NewReport.jsx';
 import ReportDetail from './pages/ReportDetail.jsx';
+import AgentPerformance from './pages/AgentPerformance.jsx';
 
 function Protected({ children }) {
   const { user, ready } = useAuth();
@@ -24,6 +25,7 @@ export default function App() {
       <Route path="/products/:type" element={<Protected><ProductHistory /></Protected>} />
       <Route path="/products/:type/new" element={<Protected><NewReport /></Protected>} />
       <Route path="/reports/:id" element={<Protected><ReportDetail /></Protected>} />
+      <Route path="/agents" element={<Protected><AgentPerformance /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getToken } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
+import { cameraErrorMessage, countCameras, defaultFacing, deviceIdOf, facingOf, openCameraStream } from '../utils/camera.js';
 
 const MAX_SECONDS = 90;
 const MIME_CHOICES = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -12,26 +13,12 @@ function pickMime() {
 }
 
 // Opens the camera with sound; if there is no microphone, falls back to video only.
-async function openCamera() {
-  const video = { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } };
+async function openWithAudio(opts) {
   try {
-    return { stream: await navigator.mediaDevices.getUserMedia({ video, audio: true }), withAudio: true };
+    return { stream: await openCameraStream({ ...opts, audio: true }), withAudio: true };
   } catch (err) {
     if (!['NotFoundError', 'NotReadableError', 'OverconstrainedError'].includes(err.name)) throw err;
-    return { stream: await navigator.mediaDevices.getUserMedia({ video }), withAudio: false };
-  }
-}
-
-function cameraErrorMessage(err) {
-  switch (err.name) {
-    case 'NotFoundError':
-      return 'No camera was found on this device. Connect a webcam, use a phone or tablet, or choose a video file instead.';
-    case 'NotAllowedError':
-      return 'Camera permission is blocked. Click the camera icon in the browser address bar, allow the camera, and try again.';
-    case 'NotReadableError':
-      return 'The camera is being used by another app (for example Teams or Zoom). Close it and try again.';
-    default:
-      return `Could not open the camera: ${err.message}`;
+    return { stream: await openCameraStream({ ...opts, audio: false }), withAudio: false };
   }
 }
 
@@ -93,10 +80,15 @@ async function uploadViaBlob(reportId, blob, access, onProgress) {
   return body;
 }
 
-// Step 8: record up to 90 s, preview / retake, upload to Zoho WorkDrive.
+// Step 8: open camera (switchable), record up to 90 s, preview / retake, upload to Zoho WorkDrive.
 export default function VideoCard({ report, onUploaded }) {
   const { appConfig } = useAuth();
-  const [mode, setMode] = useState('idle'); // idle | recording | preview | uploading | processing
+  // idle | ready (camera open, not recording) | recording | preview | uploading | processing
+  const [mode, setMode] = useState('idle');
+  const [facing, setFacing] = useState(defaultFacing);
+  const [cameraCount, setCameraCount] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const [streamTick, setStreamTick] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [previewUrl, setPreviewUrl] = useState('');
   const [progress, setProgress] = useState(0);
@@ -113,55 +105,103 @@ export default function VideoCard({ report, onUploaded }) {
   const stopStream = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
-    clearInterval(timerRef.current);
   };
 
-  // Attach the camera to the live view once the recording screen is shown.
+  // Show the camera in the live view whenever it is open or the camera changes.
   useEffect(() => {
-    if (mode === 'recording' && liveRef.current && streamRef.current) liveRef.current.srcObject = streamRef.current;
-  }, [mode]);
+    if ((mode === 'ready' || mode === 'recording') && liveRef.current && streamRef.current) {
+      liveRef.current.srcObject = streamRef.current;
+    }
+  }, [mode, streamTick]);
 
   useEffect(() => () => {
+    clearInterval(timerRef.current);
     stopStream();
     if (previewUrl) URL.revokeObjectURL(previewUrl);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = async () => {
+  const applyStream = ({ stream, withAudio }, requestedFacing) => {
+    streamRef.current = stream;
+    setFacing(facingOf(stream, requestedFacing));
+    setStreamTick((t) => t + 1);
+    setMessage(withAudio ? '' : 'No microphone found: the video will be recorded without sound.');
+  };
+
+  // Step 1: open the camera in preview (phones: back camera, laptops: front camera).
+  const openCamera = async () => {
     setError('');
     setMessage('');
-    const mime = pickMime();
-    if (mime === null) return setError('This browser cannot record video.');
+    if (pickMime() === null) return setError('This browser cannot record video. Use "Choose video file" instead.');
     if (!window.isSecureContext) return setError('The camera needs a secure (https) connection.');
     try {
-      const { stream, withAudio } = await openCamera();
-      streamRef.current = stream;
-      if (!withAudio) setMessage('No microphone found: recording video without sound.');
-
-      chunksRef.current = [];
-      const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2_500_000 });
-      rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
-      rec.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: rec.mimeType || mime || 'video/webm' });
-        blobRef.current = blob;
-        setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
-        stopStream();
-        setMode('preview');
-      };
-      recorderRef.current = rec;
-      rec.start(1000);
-
-      setSeconds(0);
-      setMode('recording');
-      const startedAt = Date.now();
-      timerRef.current = setInterval(() => {
-        const s = Math.floor((Date.now() - startedAt) / 1000);
-        setSeconds(s);
-        if (s >= MAX_SECONDS) stop();
-      }, 250);
+      applyStream(await openWithAudio({ facing }), facing);
+      setCameraCount(await countCameras());
+      setMode('ready');
     } catch (err) {
       stopStream();
       setError(cameraErrorMessage(err));
+      setMode('idle');
     }
+  };
+
+  // Front <-> back. Phones can only open one camera at a time, so close the old one first.
+  const switchCamera = async () => {
+    const next = facing === 'user' ? 'environment' : 'user';
+    const oldId = deviceIdOf(streamRef.current);
+    setSwitching(true);
+    setError('');
+    stopStream();
+    try {
+      applyStream(await openWithAudio({ facing: next, exact: true, currentDeviceId: oldId }), next);
+    } catch {
+      try {
+        applyStream(await openWithAudio({ facing }), facing);
+        setError('Could not switch camera; staying on the current one.');
+      } catch (err) {
+        setError(cameraErrorMessage(err));
+        setMode('idle');
+      }
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const cancelCamera = () => {
+    stopStream();
+    setMode('idle');
+  };
+
+  // Step 2: record from the open camera.
+  const startRecording = () => {
+    const stream = streamRef.current;
+    if (!stream) return;
+    const mime = pickMime();
+    chunksRef.current = [];
+    const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 2_500_000 });
+    rec.ondataavailable = (e) => e.data.size && chunksRef.current.push(e.data);
+    rec.onstop = () => {
+      const blob = new Blob(chunksRef.current, { type: rec.mimeType || mime || 'video/webm' });
+      blobRef.current = blob;
+      setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(blob); });
+      stopStream();
+      setMode('preview');
+    };
+    recorderRef.current = rec;
+    rec.start(1000);
+
+    setSeconds(0);
+    setMode('recording');
+    const startedAt = Date.now();
+    timerRef.current = setInterval(() => {
+      const s = Math.floor((Date.now() - startedAt) / 1000);
+      setSeconds(s);
+      if (s >= MAX_SECONDS) stopRecording();
+    }, 250);
+  };
+
+  const stopRecording = () => {
+    clearInterval(timerRef.current);
+    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
 
   // Alternative to the live camera: pick a video file (on phones this can open the camera app).
@@ -176,21 +216,17 @@ export default function VideoCard({ report, onUploaded }) {
     if (duration > MAX_SECONDS + 0.5) {
       return setError(`This video is ${Math.round(duration)} seconds long. The limit is ${MAX_SECONDS} seconds.`);
     }
+    stopStream();
     blobRef.current = file;
     setPreviewUrl((old) => { if (old) URL.revokeObjectURL(old); return URL.createObjectURL(file); });
     setMode('preview');
-  };
-
-  const stop = () => {
-    clearInterval(timerRef.current);
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
   };
 
   const retake = () => {
     blobRef.current = null;
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
-    start();
+    openCamera();
   };
 
   const upload = async () => {
@@ -218,6 +254,8 @@ export default function VideoCard({ report, onUploaded }) {
   };
 
   const remaining = MAX_SECONDS - seconds;
+  const live = mode === 'ready' || mode === 'recording';
+  const sideLabel = facing === 'user' ? 'Front camera' : 'Back camera';
 
   return (
     <section className="card">
@@ -230,13 +268,24 @@ export default function VideoCard({ report, onUploaded }) {
         </div>
       )}
 
-      {mode === 'recording' && (
+      {live && (
         <div className="recorder">
-          <video ref={liveRef} autoPlay muted playsInline />
-          <div className="rec-bar">
-            <span className="rec-dot" /> Recording {seconds}s · {remaining}s left
-            <button className="btn primary small" onClick={stop}>Stop</button>
+          <div className="live-wrap">
+            {/* Front camera is mirrored on screen only (like a selfie); the recording is not mirrored. */}
+            <video ref={liveRef} autoPlay muted playsInline className={facing === 'user' ? 'mirror' : ''} />
+            <span className="cam-label">{sideLabel}</span>
+            {cameraCount > 1 && mode === 'ready' && (
+              <button className="btn ghost small switch-btn" onClick={switchCamera} disabled={switching} title="Switch camera">
+                {switching ? 'Switching…' : '⟲ Switch camera'}
+              </button>
+            )}
           </div>
+          {mode === 'recording' && (
+            <div className="rec-bar">
+              <span className="rec-dot" /> Recording {seconds}s · {remaining}s left
+              <button className="btn primary small" onClick={stopRecording}>Stop</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -248,7 +297,7 @@ export default function VideoCard({ report, onUploaded }) {
 
       {mode === 'uploading' && <p className="small">Uploading… {progress}%</p>}
       {mode === 'processing' && <p className="small">Converting to MP4 and saving to WorkDrive… this can take up to a minute.</p>}
-      {message && <div className="alert success">{message}</div>}
+      {message && <div className={`alert ${mode === 'idle' ? 'success' : 'warn'}`}>{message}</div>}
       {error && <div className="alert error">{error}</div>}
 
       <div className="actions">
@@ -259,7 +308,13 @@ export default function VideoCard({ report, onUploaded }) {
           </label>
         )}
         {mode === 'idle' && (
-          <button className="btn primary" onClick={start}>{report.VideoURL ? 'Record new video' : 'Create video'}</button>
+          <button className="btn primary" onClick={openCamera}>{report.VideoURL ? 'Record new video' : 'Create video'}</button>
+        )}
+        {mode === 'ready' && (
+          <>
+            <button className="btn ghost" onClick={cancelCamera}>Cancel</button>
+            <button className="btn primary" onClick={startRecording} disabled={switching}>● Start recording</button>
+          </>
         )}
         {mode === 'preview' && (
           <>

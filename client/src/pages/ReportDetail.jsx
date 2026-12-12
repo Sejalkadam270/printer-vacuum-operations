@@ -6,6 +6,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import AssignmentCard from '../components/AssignmentCard.jsx';
 import VideoCard from '../components/VideoCard.jsx';
+import LabelCard from '../components/LabelCard.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
 function IssueForm({ report, categories, onSaved }) {
@@ -174,10 +175,7 @@ export default function ReportDetail() {
         <VideoCard report={report} onUploaded={(updated) => setData((d) => ({ ...d, report: updated }))} />
       </div>
 
-      <section className="card muted-card">
-        <h2>Coming next</h2>
-        <p className="muted small">Label printing and the agent performance dashboard will be added in the next phases.</p>
-      </section>
+      <LabelCard report={report} labelPrints={data.labelPrints || []} onPrinted={load} />
     </>
   );
 }

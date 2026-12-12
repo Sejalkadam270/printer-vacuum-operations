@@ -89,6 +89,15 @@ export const zohoSheetStore = {
     return (await readTab(TABS.statusHistory)).filter((h) => h.ReportID === reportId);
   },
 
+  async addLabelPrint(entry) {
+    await append(TABS.labelPrints, entry);
+  },
+  // All label prints, or only one report's when reportId is given.
+  async listLabelPrints(reportId) {
+    const rows = await readTab(TABS.labelPrints);
+    return reportId ? rows.filter((l) => l.ReportID === reportId) : rows;
+  },
+
   async addAssignment(entry) {
     await append(TABS.assignments, entry);
   },

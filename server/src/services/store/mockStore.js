@@ -119,6 +119,18 @@ export const mockStore = {
     return load().StatusHistory.filter((h) => h.ReportID === reportId);
   },
 
+  async addLabelPrint(entry) {
+    return enqueue(() => {
+      const db = load();
+      db.LabelPrints.push(normalizeRow('LabelPrints', entry));
+      save(db);
+    });
+  },
+  async listLabelPrints(reportId) {
+    const rows = load().LabelPrints;
+    return reportId ? rows.filter((l) => l.ReportID === reportId) : rows;
+  },
+
   async addAssignment(entry) {
     return enqueue(() => {
       const db = load();

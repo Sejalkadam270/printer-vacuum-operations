@@ -10,6 +10,7 @@ export default function Layout({ children }) {
         <nav>
           <NavLink to="/" end>Dashboard</NavLink>
           <NavLink to="/products">Products</NavLink>
+          {user.role === 'admin' && <NavLink to="/agents">Agent performance</NavLink>}
         </nav>
         <div className="user">
           <span>{user.name} <small className="muted">({user.role})</small></span>

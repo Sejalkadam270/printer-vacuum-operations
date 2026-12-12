@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { store } from '../services/store/index.js';
-import { PRODUCT_TYPES, STATUSES } from '../config/constants.js';
+import { z } from 'zod';
+import { PRODUCT_TYPES, STATUSES, missingSteps } from '../config/constants.js';
 import { asyncHandler } from '../middleware/errors.js';
+import { requireRole } from '../middleware/auth.js';
 import { dayKey, todayKey } from '../utils/dates.js';
 
 const router = Router();
@@ -32,6 +34,73 @@ router.get('/summary', asyncHandler(async (req, res) => {
     byProduct[key] = { ...summarize(productRows, today), categories };
   }
   res.json({ overall: summarize(rows, today), byProduct });
+}));
+
+// GET /api/dashboard/agents?from=YYYY-MM-DD&to=YYYY-MM-DD  (admins only) — Step 11
+// Reports count in the period by the day they were assigned. Completed = fully documented
+// (status handled + issue report + video); everything else is Pending, with what is missing.
+const dayParam = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional();
+router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
+  const { from, to } = z.object({ from: dayParam, to: dayParam }).parse(req.query);
+  const inRange = (stamp) => {
+    const d = dayKey(stamp);
+    return d && (!from || d >= from) && (!to || d <= to);
+  };
+  const today = todayKey();
+  const [reports, users, prints] = await Promise.all([store.listReports(), store.listUsers(), store.listLabelPrints()]);
+
+  const agents = new Map();
+  const blank = (id, name, active = true) => ({
+    id, name, active,
+    totalAssigned: 0, todayAssigned: 0, completed: 0, pending: 0,
+    attended: 0, unattended: 0, sentToWarehouse: 0,
+    videosUploaded: 0, labelsPrinted: 0, completionRate: 0, pendingReports: [],
+  });
+  for (const u of users) if (u.Role === 'agent') agents.set(u.UserID, blank(u.UserID, u.Name, u.Active !== 'No'));
+
+  let unassigned = 0;
+  for (const r of reports) {
+    const assignedDay = r.AssignedAt || r.CreatedAt;
+    if (!r.AssignedAgent) {
+      if (inRange(r.CreatedAt)) unassigned += 1;
+      continue;
+    }
+    if (!agents.has(r.AssignedAgent)) agents.set(r.AssignedAgent, blank(r.AssignedAgent, r.AssignedAgent, false));
+    const a = agents.get(r.AssignedAgent);
+    if (dayKey(assignedDay) === today) a.todayAssigned += 1;
+    if (!inRange(assignedDay)) continue;
+
+    a.totalAssigned += 1;
+    if (r.HandlingStatus === 'Attended') a.attended += 1;
+    else if (r.HandlingStatus === 'Sent to Warehouse') a.sentToWarehouse += 1;
+    else a.unattended += 1;
+    if (r.VideoURL) a.videosUploaded += 1;
+
+    const missing = missingSteps(r);
+    if (missing.length === 0) a.completed += 1;
+    else {
+      a.pending += 1;
+      a.pendingReports.push({ id: r.ReportID, awb: r.AWB, customer: r.CustomerName, productType: r.ProductType, status: r.HandlingStatus, assignedAt: assignedDay, missing });
+    }
+  }
+  for (const p of prints) {
+    if (agents.has(p.PrintedBy) && inRange(p.PrintedAt)) agents.get(p.PrintedBy).labelsPrinted += 1;
+  }
+
+  const list = [...agents.values()]
+    .filter((a) => a.active || a.totalAssigned > 0)
+    .map((a) => ({
+      ...a,
+      completionRate: a.totalAssigned ? Math.round((a.completed / a.totalAssigned) * 100) : 0,
+      pendingReports: a.pendingReports.sort((x, y) => x.assignedAt.localeCompare(y.assignedAt)),
+    }))
+    .sort((x, y) => y.totalAssigned - x.totalAssigned || x.name.localeCompare(y.name));
+
+  const sum = (k) => list.reduce((n, a) => n + a[k], 0);
+  const totals = Object.fromEntries(
+    ['totalAssigned', 'todayAssigned', 'completed', 'pending', 'attended', 'unattended', 'sentToWarehouse', 'videosUploaded', 'labelsPrinted'].map((k) => [k, sum(k)])
+  );
+  res.json({ from: from || null, to: to || null, today, totals: { ...totals, unassigned }, agents: list });
 }));
 
 export default router;

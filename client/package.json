@@ -12,6 +12,7 @@
     "@vercel/blob": "^2.9.0",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.0.0"

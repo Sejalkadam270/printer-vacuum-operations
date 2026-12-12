@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
-import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN } from '../config/constants.js';
+import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES } from '../config/constants.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { newId, nowStamp } from '../utils/ids.js';
@@ -58,15 +58,33 @@ router.get('/', asyncHandler(async (req, res) => {
 
 router.get('/:id', asyncHandler(async (req, res) => {
   const report = await getOr404(req.params.id);
-  const [history, assignments] = await Promise.all([
+  const [history, assignments, labelPrints] = await Promise.all([
     store.listStatusHistory(report.ReportID),
     store.listAssignments(report.ReportID),
+    store.listLabelPrints(report.ReportID),
   ]);
   res.json({
     report,
     history: history.sort((a, b) => a.ChangedAt.localeCompare(b.ChangedAt)),
     assignments: assignments.sort((a, b) => a.AssignedAt.localeCompare(b.AssignedAt)),
+    labelPrints: labelPrints.sort((a, b) => b.PrintedAt.localeCompare(a.PrintedAt)),
   });
+}));
+
+// POST /api/reports/:id/labels { size: '50x50' | '50x30' } — Step 9: records who printed a label.
+// The browser can't confirm the paper actually came out, so this logs the Print click.
+router.post('/:id/labels', asyncHandler(async (req, res) => {
+  const { size } = z.object({ size: z.enum(LABEL_SIZES) }).parse(req.body);
+  const report = await getOr404(req.params.id);
+  const now = nowStamp();
+  await store.addLabelPrint({ ReportID: report.ReportID, AWB: report.AWB, LabelSize: size, PrintedBy: req.user.id, PrintedAt: now });
+  const updated = await store.updateReport(report.ReportID, {
+    LastLabelPrintedBy: req.user.id,
+    LastLabelPrintedAt: now,
+    LabelPrintCount: String((Number(report.LabelPrintCount) || 0) + 1),
+    UpdatedAt: now,
+  });
+  res.json(updated);
 }));
 
 // PATCH /api/reports/:id/assign { agentId }  (admin only) — Step 7

@@ -20,3 +20,17 @@ export const ISSUE_CATEGORIES = {
 export const AWB_PATTERN = /^[A-Za-z0-9]{6,25}$/;
 
 export const ROLES = ['admin', 'agent'];
+
+// Label sizes the app can print (Step 9).
+export const LABEL_SIZES = ['50x50', '50x30'];
+
+// Agent dashboard rule (decided by the business): a report counts as Completed only when it is
+// fully documented — handled (Attended / Sent to Warehouse), issue report saved and video uploaded.
+export function missingSteps(report) {
+  const missing = [];
+  if (!COMPLETED_STATUSES.includes(report.HandlingStatus)) missing.push('Status');
+  if (report.IssueFound !== 'Yes' && report.IssueFound !== 'No') missing.push('Issue report');
+  if (!report.VideoURL) missing.push('Video');
+  return missing;
+}
+export const isFullyDocumented = (report) => missingSteps(report).length === 0;

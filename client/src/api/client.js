@@ -38,4 +38,6 @@ export const api = {
   setStatus: (id, status, notes) => request('PATCH', `/reports/${encodeURIComponent(id)}/status`, { status, notes }),
   saveIssue: (id, data) => request('PUT', `/reports/${encodeURIComponent(id)}/issue`, data),
   assign: (id, agentId) => request('PATCH', `/reports/${encodeURIComponent(id)}/assign`, { agentId }),
+  recordLabelPrint: (id, size) => request('POST', `/reports/${encodeURIComponent(id)}/labels`, { size }),
+  agentPerformance: (params = {}) => request('GET', `/dashboard/agents?${new URLSearchParams(params)}`),
 };
