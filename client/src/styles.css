@@ -153,7 +153,8 @@ video.mirror { transform: scaleX(-1); }
 /* Labels */
 .label-previews { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 0.75rem; }
 .label-preview { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
-.label-preview iframe { border: 1px dashed var(--muted); background: #fff; transform: scale(1.6); transform-origin: bottom center; margin-top: 3rem; }
+.label-frame { position: relative; overflow: hidden; border: 1px dashed var(--muted); background: #fff; box-sizing: content-box; }
+.label-frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: top left; pointer-events: none; }
 
 /* Agent performance */
 .date-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
