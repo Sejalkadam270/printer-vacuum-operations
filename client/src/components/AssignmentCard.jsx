@@ -53,7 +53,7 @@ export default function AssignmentCard({ report, assignments, onChanged }) {
         </div>
       )}
       {isAdmin && activeAgents.length === 0 && (
-        <p className="muted small">No agent logins yet. Create them with npm run user:create.</p>
+        <p className="muted small">Admin Account</p>
       )}
       {error && <div className="alert error">{error}</div>}
 
