@@ -20,6 +20,7 @@ const NAV = (role) => [
     { to: '/agents',              icon: '👤', label: 'Agent performance' },
     { to: '/users',               icon: '👥', label: 'Users' },
   ] : []),
+  { to: '/settings', icon: '🔧', label: 'Settings' },
 ];
 
 export default function Layout({ children }) {
@@ -83,11 +84,8 @@ export default function Layout({ children }) {
             </div>
           </div>
 
-          {/* Change password + logout only appear in mobile drawer footer */}
+          {/* Log out — only appears in mobile drawer footer */}
           <div className="drawer-footer-actions">
-            <NavLink className="btn ghost small" to="/account/password" style={{ width: '100%', justifyContent: 'center' }}>
-              🔑 Change password
-            </NavLink>
             <button className="btn ghost small" onClick={logout} style={{ width: '100%', justifyContent: 'center' }}>
               🚪 Log out
             </button>
@@ -118,9 +116,6 @@ export default function Layout({ children }) {
           {/* Desktop/tablet right side */}
           <div className="topbar-right">
             <span className="topbar-username">{user.name}</span>
-            <NavLink className="btn ghost small topbar-pw-btn" to="/account/password">
-              Change password
-            </NavLink>
             <button className="btn ghost small" onClick={logout}>Log out</button>
           </div>
         </header>

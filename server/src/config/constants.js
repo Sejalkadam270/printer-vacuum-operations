@@ -75,10 +75,16 @@ export const LABEL_SIZES = ['50x50', '50x30'];
 
 // Agent dashboard rule (decided by the business): a report counts as Completed only when it is
 // fully documented — handled (Attended / Sent to Warehouse), issue report saved and video uploaded.
+export function issueReportComplete(report) {
+  if (report.IssueFound === 'No') return true;
+  return report.IssueFound === 'Yes'
+    && Boolean(String(report.IssueCategory || '').trim())
+    && String(report.IssueDescription || '').trim().length >= 5;
+}
 export function missingSteps(report) {
   const missing = [];
   if (!COMPLETED_STATUSES.includes(report.HandlingStatus)) missing.push('Status');
-  if (report.IssueFound !== 'Yes' && report.IssueFound !== 'No') missing.push('Issue report');
+  if (!issueReportComplete(report)) missing.push('Issue report');
   if (!report.VideoURL) missing.push('Video');
   return missing;
 }

@@ -177,7 +177,7 @@ function ProductCard({ type, summary }) {
       {/* ── Header ── */}
       <div style={{ padding: '1.35rem 1.35rem 1rem' }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem' }}>
-          <ProductImage type={type} size={72} />
+          <ProductImage type={type} model={model} size={72} />
 
           <div style={{ flex: 1, minWidth: 0 }}>
             {/* Title row */}

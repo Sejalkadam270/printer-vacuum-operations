@@ -5,6 +5,7 @@ import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import ChangePassword from './pages/ChangePassword.jsx';
+import Settings from './pages/Settings.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ProductSelect from './pages/ProductSelect.jsx';
 import ProductHistory from './pages/ProductHistory.jsx';
@@ -39,7 +40,8 @@ export default function App() {
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
-      <Route path="/account/password" element={<Protected roles={EVERYONE}><ChangePassword /></Protected>} />
+      <Route path="/account/password" element={<Navigate to="/settings" replace />} />
+      <Route path="/settings" element={<Protected roles={EVERYONE}><Settings /></Protected>} />
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/products" element={<Protected><ProductSelect /></Protected>} />
       <Route path="/products/:type" element={<Protected><ProductHistory /></Protected>} />

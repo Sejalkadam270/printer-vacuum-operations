@@ -26,9 +26,9 @@ function PasswordFields({ form, set, errors, forced }) {
   );
 }
 
-// forced = shown on its own after an admin password reset (nothing else works until it's done).
-// Otherwise it's the "Change password" page in the menu.
-export default function ChangePassword({ forced = false }) {
+// forced   = shown on its own after an admin password reset (nothing else works until it's done).
+// embedded = rendered inside a parent card (Settings page); no outer card or h1.
+export default function ChangePassword({ forced = false, embedded = false }) {
   const { user, changePassword, logout } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
@@ -71,6 +71,19 @@ export default function ChangePassword({ forced = false }) {
           <button type="button" className="link-button" onClick={logout}>Log out</button>
         </div>
       </AuthCard>
+    );
+  }
+
+  if (embedded) {
+    return (
+      <form onSubmit={submit} noValidate>
+        <PasswordFields form={form} set={set} errors={errors} />
+        {message}
+        {done && <div className="alert success">Password changed. Use the new password next time you log in.</div>}
+        <div className="actions">
+          <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
+        </div>
+      </form>
     );
   }
 

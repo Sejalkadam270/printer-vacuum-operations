@@ -12,13 +12,24 @@ import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
 const WAREHOUSE = 'Sent to Warehouse';
 
-function IssueForm({ report, categories, onSaved }) {
+// Mirrors issueReportComplete() on the server.
+function issueReportComplete(r) {
+  if (r.IssueFound === 'No') return true;
+  return r.IssueFound === 'Yes' && Boolean((r.IssueCategory || '').trim()) && (r.IssueDescription || '').trim().length >= 5;
+}
+
+function IssueForm({ report, categories, onSaved, onDirtyChange }) {
   const [issueFound, setIssueFound] = useState(report.IssueFound || '');
   const [category, setCategory] = useState(report.IssueCategory || '');
   const [description, setDescription] = useState(report.IssueDescription || '');
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const dirty = issueFound !== (report.IssueFound || '')
+    || (issueFound === 'Yes' && category !== (report.IssueCategory || ''))
+    || description.trim() !== (report.IssueDescription || '').trim();
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   const save = async (e) => {
     e.preventDefault();
@@ -88,8 +99,9 @@ export default function ReportDetail() {
   const [error, setError] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
+  const [issueDirty, setIssueDirty] = useState(false);
 
-  const load = () => api.getReport(id).then(setData).catch((e) => setError(e.message));
+  const load =() => api.getReport(id).then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Warehouse staff work on their own page for a report.
@@ -99,9 +111,9 @@ export default function ReportDetail() {
   const { report, history } = data;
   const check = data.warehouseCheck;
 
-  // Sent to Warehouse needs the issue report and video first (the server checks this too).
+  // Sent to Warehouse needs a complete, saved issue report and a video (the server checks this too).
   const warehouseMissing = [
-    !['Yes', 'No'].includes(report.IssueFound) && 'Issue report',
+    (issueDirty || !issueReportComplete(report)) && 'Issue report',
     !report.VideoURL && 'Video',
   ].filter(Boolean);
   const blocked = (s) => s === WAREHOUSE && warehouseMissing.length > 0;
@@ -131,7 +143,7 @@ export default function ReportDetail() {
       <div className="detail-grid">
         <section className="card">
           <div className="product-head">
-            <ProductImage type={report.ProductType} size={56} />
+            <ProductImage type={report.ProductType} model={report.ProductName} size={56} />
             <h2>{PRODUCT_LABELS[report.ProductType]}</h2>
           </div>
           <dl className="details">
@@ -162,7 +174,8 @@ export default function ReportDetail() {
           </div>
           {report.HandlingStatus !== WAREHOUSE && warehouseMissing.length > 0 && (
             <p className="muted small">
-              To send to warehouse, first save: <strong>{warehouseMissing.join(' and ')}</strong>.
+              To send to warehouse, first complete and save: <strong>{warehouseMissing.join(' and ')}</strong>
+              {warehouseMissing.includes('Issue report') && ' (Issue found, plus category and description if Yes)'}.
             </p>
           )}
           <label>
@@ -212,6 +225,7 @@ export default function ReportDetail() {
         key={report.ReportID}
         report={report}
         categories={appConfig?.issueCategories[report.ProductType] || []}
+        onDirtyChange={setIssueDirty}
         onSaved={(updated) => setData((d) => ({ ...d, report: updated }))}
       />
 
