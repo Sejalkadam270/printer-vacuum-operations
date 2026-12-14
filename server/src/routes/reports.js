@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
+import { accounts } from '../services/accounts/index.js';
 import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES, WAREHOUSE_STATUS, warehouseBlockers, PRODUCT_MODELS, matchModel, sectionOf } from '../config/constants.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
@@ -108,8 +109,8 @@ router.post('/:id/labels', staffOnly, asyncHandler(async (req, res) => {
 router.patch('/:id/assign', requireRole('admin'), asyncHandler(async (req, res) => {
   const { agentId } = z.object({ agentId: z.string().trim().min(1, 'Select an agent') }).parse(req.body);
   const report = await getOr404(req.params.id);
-  const agent = await store.getUser(agentId);
-  if (!agent || agent.Role !== 'agent' || agent.Active === 'No') throw new HttpError(400, 'Select an active agent');
+  const agent = await accounts.get(agentId);
+  if (!agent || agent.role !== 'agent' || agent.status !== 'active') throw new HttpError(400, 'Select an active agent');
   if (report.AssignedAgent === agentId) return res.json(report);
 
   const now = nowStamp();

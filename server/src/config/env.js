@@ -20,6 +20,13 @@ export const config = {
   // real Zoho CRM while reports are still saved to sample data.
   lookupSource: (env.LOOKUP_SOURCE || env.DATA_SOURCE || 'mock').toLowerCase(),
 
+  // Logins (sign up, approval, passwords). When both are set, users live in Supabase;
+  // otherwise the old Users tab of the current data store is used (sample-data / dev mode).
+  supabase: {
+    url: (env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
+    secretKey: (env.SUPABASE_SECRET_KEY || '').trim(),
+  },
+
   zoho: {
     accountsUrl: env.ZOHO_ACCOUNTS_URL || 'https://accounts.zoho.in',
     apiDomain: env.ZOHO_API_DOMAIN || 'https://www.zohoapis.in',

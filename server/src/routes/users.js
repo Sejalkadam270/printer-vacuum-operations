@@ -1,65 +1,90 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import bcrypt from 'bcryptjs';
-import { store } from '../services/store/index.js';
+import {
+  accounts, nameSchema, passwordSchema, publicAccount, temporaryPassword, usernameSchema,
+} from '../services/accounts/index.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
-import { newId, nowStamp } from '../utils/ids.js';
 
 // User management (admins only; mounted behind requireRole('admin')).
-// Admins create agent and warehouse logins, deactivate / reactivate them and reset passwords.
-// Admin logins are still created with `npm run user:create`, so an admin can't lock others out here.
+// Approve / reject sign-ups, create logins, change roles, deactivate / reactivate and reset
+// passwords. Admin logins can't be changed here, so an admin can't lock other admins out.
 
 const router = Router();
 const MANAGED_ROLES = ['agent', 'warehouse'];
+const STATUSES = ['active', 'inactive', 'rejected'];
+const roleSchema = z.enum(MANAGED_ROLES, { errorMap: () => ({ message: 'Choose Agent or Warehouse' }) });
 
-const password = z.string().min(8, 'Password: at least 8 characters').max(100);
-const publicUser = (u) => ({
-  id: u.UserID, name: u.Name, username: u.Username, role: u.Role, active: u.Active !== 'No', createdAt: u.CreatedAt,
-});
+// Pending sign-ups first, then reset requests, then everyone else by role and name.
+const rank = (u) => (u.status === 'pending' ? 0 : u.resetRequestedAt && u.status === 'active' ? 1 : 2);
 
-// GET /api/users -> every login (never the password hash).
+// GET /api/users -> every login (never passwords).
 router.get('/', asyncHandler(async (req, res) => {
-  const users = await store.listUsers();
-  res.json(users.map(publicUser).sort((a, b) => a.role.localeCompare(b.role) || a.name.localeCompare(b.name)));
+  const users = (await accounts.list()).map(publicAccount);
+  res.json(users.sort((a, b) => rank(a) - rank(b) || a.role.localeCompare(b.role) || a.name.localeCompare(b.name)));
 }));
 
-// POST /api/users { name, username, password, role: agent|warehouse }
+// POST /api/users { name, username, password, role } -> active login; the person must pick
+// their own password at the first login (the admin knows this one).
 router.post('/', asyncHandler(async (req, res) => {
-  const input = z.object({
-    name: z.string().trim().min(2, 'Enter the full name').max(80),
-    username: z.string().trim().min(3, 'Username: at least 3 characters').max(30)
-      .regex(/^[A-Za-z0-9._-]+$/, 'Username: only letters, digits, dot, dash or underscore'),
-    password,
-    role: z.enum(MANAGED_ROLES, { errorMap: () => ({ message: 'Choose Agent or Warehouse' }) }),
-  }).parse(req.body);
-
-  if (await store.findUserByUsername(input.username)) {
-    return res.status(400).json({ error: 'Please check the highlighted fields', fields: { username: `Username "${input.username}" is already taken` } });
+  const input = z.object({ name: nameSchema, username: usernameSchema, password: passwordSchema, role: roleSchema }).parse(req.body);
+  const taken = { error: 'Please check the highlighted fields', fields: { username: `Username "${input.username}" is already taken` } };
+  if (await accounts.findByUsername(input.username)) return res.status(400).json(taken);
+  try {
+    const account = await accounts.create({
+      ...input,
+      status: 'active',
+      mustChangePassword: accounts.selfService,
+    });
+    const approved = await accounts.update(account.id, { approvedBy: req.user.id, approvedAt: new Date().toISOString() });
+    res.status(201).json(publicAccount(approved || account));
+  } catch (err) {
+    if (err.status === 409) return res.status(400).json(taken);
+    throw err;
   }
-  const user = await store.createUser({
-    UserID: newId('U'),
-    Name: input.name,
-    Username: input.username,
-    PasswordHash: await bcrypt.hash(input.password, 10),
-    Role: input.role,
-    Active: 'Yes',
-    CreatedAt: nowStamp(),
-  });
-  res.status(201).json(publicUser(user));
 }));
 
-// PATCH /api/users/:id { active?: boolean, password?: string } — agent / warehouse logins only.
+async function managedAccount(req) {
+  const account = await accounts.get(req.params.id, { fresh: true });
+  if (!account) throw new HttpError(404, 'User not found');
+  if (account.id === req.user.id) throw new HttpError(403, "You can't change your own login here");
+  if (!MANAGED_ROLES.includes(account.role)) throw new HttpError(403, 'Admin logins can only be changed on the server');
+  return account;
+}
+
+// PATCH /api/users/:id { status?, role? }
+//   approve:  { status: 'active', role }      reject: { status: 'rejected' }
+//   deactivate / reactivate: { status: 'inactive' | 'active' }     change role: { role }
 router.patch('/:id', asyncHandler(async (req, res) => {
-  const input = z.object({ active: z.boolean().optional(), password: password.optional() }).parse(req.body);
-  const user = await store.getUser(req.params.id);
-  if (!user) throw new HttpError(404, 'User not found');
-  if (!MANAGED_ROLES.includes(user.Role)) throw new HttpError(403, 'Admin logins can only be changed on the server');
+  const input = z.object({
+    status: z.enum(STATUSES).optional(),
+    role: roleSchema.optional(),
+    // Back-compat with the old page: { active: true|false }
+    active: z.boolean().optional(),
+  }).parse(req.body);
+  const account = await managedAccount(req);
 
   const patch = {};
-  if (input.active !== undefined) patch.Active = input.active ? 'Yes' : 'No';
-  if (input.password) patch.PasswordHash = await bcrypt.hash(input.password, 10);
-  if (!Object.keys(patch).length) throw new HttpError(400, 'Nothing to change');
-  res.json(publicUser(await store.updateUser(user.UserID, patch)));
+  const status = input.status || (input.active === undefined ? undefined : input.active ? 'active' : 'inactive');
+  if (status && status !== account.status) {
+    patch.status = status;
+    if (account.status === 'pending' && status === 'active') {
+      patch.approvedBy = req.user.id;
+      patch.approvedAt = new Date().toISOString();
+    }
+  }
+  if (input.role && input.role !== account.role) patch.role = input.role;
+  if (!Object.keys(patch).length) return res.json(publicAccount(account));
+  res.json(publicAccount(await accounts.update(account.id, patch)));
+}));
+
+// POST /api/users/:id/reset-password -> { temporaryPassword }, shown to the admin once.
+// The user logs in with it and must choose a new password straight away.
+router.post('/:id/reset-password', asyncHandler(async (req, res) => {
+  const account = await managedAccount(req);
+  const password = temporaryPassword();
+  await accounts.setPassword(account.id, password);
+  const updated = await accounts.update(account.id, { mustChangePassword: true, resetRequestedAt: null });
+  res.json({ user: publicAccount(updated || account), temporaryPassword: password });
 }));
 
 export default router;

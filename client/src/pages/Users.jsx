@@ -4,11 +4,98 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
 
-// Admins create agent and warehouse logins, deactivate / reactivate them and reset passwords.
+// Admins approve sign-ups, create agent and warehouse logins, change roles, deactivate /
+// reactivate them and reset forgotten passwords (temporary password, changed at next login).
 // Admin logins are created on the server (npm run user:create) and can't be changed here.
 
 const ROLE_LABELS = { admin: 'Admin', agent: 'Agent', warehouse: 'Warehouse' };
+const STATUS_BADGES = {
+  active: <span className="badge ok">Active</span>,
+  pending: <span className="badge warn">Waiting for approval</span>,
+  inactive: <span className="badge">Inactive</span>,
+  rejected: <span className="badge error">Rejected</span>,
+};
 const EMPTY = { name: '', username: '', password: '', role: 'agent' };
+
+function useAction(onDone) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const run = async (fn) => {
+    setBusy(true);
+    setError('');
+    try {
+      const result = await fn();
+      onDone?.();
+      return result;
+    } catch (err) {
+      setError(err.message);
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, error, run };
+}
+
+function TemporaryPassword({ value, name, onClose }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(value).then(() => setCopied(true)).catch(() => {});
+  return (
+    <div className="alert success">
+      Temporary password for {name}: <span className="temp-password">{value}</span>{' '}
+      <button type="button" className="btn ghost small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      <div className="small">Give it to them directly (call, in person). It is shown only once. They'll choose a new password when they log in.</div>
+      <div className="alert-actions"><button type="button" className="btn ghost small" onClick={onClose}>Done</button></div>
+    </div>
+  );
+}
+
+function PendingRow({ u, onChanged }) {
+  const [role, setRole] = useState('agent');
+  const { busy, error, run } = useAction(onChanged);
+  return (
+    <tr>
+      <td><strong>{u.name}</strong></td>
+      <td>{u.username}</td>
+      <td className="small">{formatDateTime(u.createdAt)}</td>
+      <td>
+        <div className="inline-form">
+          <select value={role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
+            <option value="agent">Agent</option>
+            <option value="warehouse">Warehouse</option>
+          </select>
+          <button className="btn primary small" disabled={busy} onClick={() => run(() => api.updateUser(u.id, { status: 'active', role }))}>
+            Approve
+          </button>
+          <button
+            className="btn ghost small"
+            disabled={busy}
+            onClick={() => window.confirm(`Reject the sign-up of ${u.name} (${u.username})?`) && run(() => api.updateUser(u.id, { status: 'rejected' }))}
+          >
+            Reject
+          </button>
+        </div>
+        {error && <div className="field-error">{error}</div>}
+      </td>
+    </tr>
+  );
+}
+
+function PendingApprovals({ users, onChanged }) {
+  if (!users.length) return null;
+  return (
+    <div className="card pending-card">
+      <h2>Waiting for approval ({users.length})</h2>
+      <p className="muted small">These people signed up themselves. Choose their role and approve, or reject anyone you don't know.</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Username</th><th>Signed up</th><th>Role &amp; decision</th></tr></thead>
+          <tbody>{users.map((u) => <PendingRow key={u.id} u={u} onChanged={onChanged} />)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 function CreateUserForm({ onCreated }) {
   const [form, setForm] = useState(EMPTY);
@@ -24,7 +111,8 @@ function CreateUserForm({ onCreated }) {
     setBusy(true);
     try {
       const user = await api.createUser(form);
-      setMessage({ tone: 'success', text: `${ROLE_LABELS[user.role]} login "${user.username}" created for ${user.name}. Share the username and password with them.` });
+      const firstLogin = user.mustChangePassword ? ' They will choose their own password at the first login.' : '';
+      setMessage({ tone: 'success', text: `${ROLE_LABELS[user.role]} login "${user.username}" created for ${user.name}. Share the username and password with them.${firstLogin}` });
       setForm(EMPTY);
       onCreated();
     } catch (err) {
@@ -70,61 +158,58 @@ function CreateUserForm({ onCreated }) {
   );
 }
 
-function UserRow({ u, onChanged }) {
-  const [resetting, setResetting] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
-  const managed = u.role !== 'admin';
+function UserRow({ u, me, onChanged, onTempPassword }) {
+  const { busy, error, run } = useAction(onChanged);
+  const managed = u.role !== 'admin' && u.id !== me.id;
 
-  const update = async (data, done) => {
-    setBusy(true);
-    setError('');
-    setNote('');
-    try {
-      await api.updateUser(u.id, data);
-      done?.();
-      onChanged();
-    } catch (err) {
-      setError(err.body?.fields?.password || err.message);
-    } finally {
-      setBusy(false);
-    }
+  const resetPassword = async () => {
+    if (!window.confirm(`Reset the password of ${u.name}? Their current password stops working and they get a temporary one.`)) return;
+    const result = await run(() => api.resetUserPassword(u.id));
+    if (result) onTempPassword({ name: u.name, value: result.temporaryPassword });
   };
 
   return (
     <tr className={u.active ? '' : 'dim'}>
       <td><strong>{u.name}</strong></td>
       <td>{u.username}</td>
-      <td>{ROLE_LABELS[u.role] || u.role}</td>
-      <td>{u.active ? <span className="badge ok">Active</span> : <span className="badge">Inactive</span>}</td>
+      <td>
+        {managed && u.status !== 'rejected' ? (
+          <select value={u.role} disabled={busy} onChange={(e) => run(() => api.updateUser(u.id, { role: e.target.value }))}>
+            <option value="agent">Agent</option>
+            <option value="warehouse">Warehouse</option>
+          </select>
+        ) : (ROLE_LABELS[u.role] || u.role)}
+      </td>
+      <td>
+        {STATUS_BADGES[u.status] || u.status}
+        {u.resetRequestedAt && u.active && <div><span className="badge warn" title={formatDateTime(u.resetRequestedAt)}>Asked for password reset</span></div>}
+        {u.mustChangePassword && u.active && <div className="muted small">Must choose a new password at next login</div>}
+      </td>
       <td className="small">{formatDateTime(u.createdAt)}</td>
       <td>
         {!managed ? (
-          <span className="muted small">Managed on server</span>
-        ) : resetting ? (
-          <form className="inline-form" onSubmit={(e) => { e.preventDefault(); update({ password: newPassword }, () => { setResetting(false); setNewPassword(''); setNote('Password changed.'); }); }}>
-            <input type="password" placeholder="New password (8+)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" autoFocus />
-            <button className="btn primary small" disabled={busy || newPassword.length < 8}>Save</button>
-            <button type="button" className="btn ghost small" onClick={() => { setResetting(false); setNewPassword(''); setError(''); }}>Cancel</button>
-          </form>
+          <span className="muted small">{u.id === me.id ? 'You' : 'Managed on server'}</span>
         ) : (
           <div className="inline-form">
-            <button className="btn ghost small" disabled={busy} onClick={() => setResetting(true)}>Reset password</button>
-            <button
-              className="btn ghost small"
-              disabled={busy}
-              onClick={() => (u.active
-                ? window.confirm(`Deactivate ${u.name}? They will be logged out and can't log in until reactivated.`) && update({ active: false })
-                : update({ active: true }))}
-            >
-              {u.active ? 'Deactivate' : 'Reactivate'}
-            </button>
+            {u.status === 'active' && (
+              <button className={`btn small ${u.resetRequestedAt ? 'primary' : 'ghost'}`} disabled={busy} onClick={resetPassword}>Reset password</button>
+            )}
+            {u.status === 'active' ? (
+              <button
+                className="btn ghost small"
+                disabled={busy}
+                onClick={() => window.confirm(`Deactivate ${u.name}? They will be logged out and can't log in until reactivated.`) && run(() => api.updateUser(u.id, { status: 'inactive' }))}
+              >
+                Deactivate
+              </button>
+            ) : (
+              <button className="btn ghost small" disabled={busy} onClick={() => run(() => api.updateUser(u.id, { status: 'active' }))}>
+                {u.status === 'rejected' ? 'Approve' : 'Reactivate'}
+              </button>
+            )}
           </div>
         )}
         {error && <div className="field-error">{error}</div>}
-        {note && <div className="small" style={{ color: 'var(--ok)' }}>{note}</div>}
       </td>
     </tr>
   );
@@ -135,6 +220,7 @@ export default function Users() {
   const [users, setUsers] = useState(null);
   const [error, setError] = useState('');
   const [role, setRole] = useState('');
+  const [tempPassword, setTempPassword] = useState(null);
 
   const load = () => api.listUsers().then(setUsers).catch((e) => setError(e.message));
   useEffect(() => { if (user.role === 'admin') load(); }, [user.role]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -145,12 +231,27 @@ export default function Users() {
     load();
     refreshUsers();
   };
-  const shown = (users || []).filter((u) => !role || u.role === role);
-  const count = (r) => (users || []).filter((u) => u.role === r && u.active).length;
+  const all = users || [];
+  const pending = all.filter((u) => u.status === 'pending');
+  const resetRequests = all.filter((u) => u.status === 'active' && u.resetRequestedAt);
+  const shown = all.filter((u) => u.status !== 'pending' && (!role || u.role === role));
+  const count = (r) => all.filter((u) => u.role === r && u.active).length;
 
   return (
     <>
       <h1>Users</h1>
+      {error && <div className="alert error">{error}</div>}
+      {!users && !error && <p className="muted">Loading…</p>}
+
+      <PendingApprovals users={pending} onChanged={changed} />
+      {resetRequests.length > 0 && (
+        <div className="alert warn">
+          Password reset requested by: {resetRequests.map((u) => `${u.name} (${u.username})`).join(', ')}.
+          Check it's really them, then use <strong>Reset password</strong> in the list below.
+        </div>
+      )}
+      {tempPassword && <TemporaryPassword {...tempPassword} onClose={() => setTempPassword(null)} />}
+
       <CreateUserForm onCreated={changed} />
 
       <div className="page-head">
@@ -162,8 +263,6 @@ export default function Users() {
           <option value="admin">Admins ({count('admin')} active)</option>
         </select>
       </div>
-      {error && <div className="alert error">{error}</div>}
-      {!users && !error && <p className="muted">Loading…</p>}
       {users && (
         <div className="table-wrap">
           <table>
@@ -171,7 +270,7 @@ export default function Users() {
               <tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr>
             </thead>
             <tbody>
-              {shown.map((u) => <UserRow key={u.id} u={u} onChanged={changed} />)}
+              {shown.map((u) => <UserRow key={u.id} u={u} me={user} onChanged={changed} onTempPassword={(t) => { setTempPassword(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />)}
             </tbody>
           </table>
         </div>

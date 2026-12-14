@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
+import { accounts } from '../services/accounts/index.js';
 import { PRODUCT_TYPES, STATUSES, ISSUE_CATEGORIES, NEW_ISSUE_CATEGORIES, missingSteps } from '../config/constants.js';
 import { asyncHandler } from '../middleware/errors.js';
 import { dayKey, todayKey } from '../utils/dates.js';
@@ -34,9 +35,9 @@ const inRange = (stamp, from, to) => {
 
 router.get('/analytics', asyncHandler(async (req, res) => {
   const { from, to } = z.object({ from: dayParam, to: dayParam }).parse(req.query);
-  const [allReports, users] = await Promise.all([store.listReports(), store.listUsers()]);
+  const [allReports, users] = await Promise.all([store.listReports(), accounts.list()]);
 
-  const names = new Map(users.map((u) => [u.UserID, u.Name]));
+  const names = new Map(users.map((u) => [u.id, u.name]));
   const nameOf = (id) => (id ? names.get(id) || id : '');
   const testerOf = (r) => r.AssignedAgent || r.CreatedBy;
   const brief = (r) => ({

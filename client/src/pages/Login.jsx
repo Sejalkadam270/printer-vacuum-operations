@@ -1,9 +1,32 @@
-import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate } from 'react-router-dom';
+import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
+
+// Whether the server offers sign up / forgot password (needs the Supabase login setup).
+export function useSelfService() {
+  const [selfService, setSelfService] = useState(false);
+  useEffect(() => {
+    api.authOptions().then((o) => setSelfService(!!o.selfService)).catch(() => {});
+  }, []);
+  return selfService;
+}
+
+export function AuthCard({ title, subtitle, children, onSubmit }) {
+  return (
+    <div className="login-page">
+      <form className="card login-card" onSubmit={onSubmit} noValidate>
+        <h1>{title}</h1>
+        <p className="muted">{subtitle}</p>
+        {children}
+      </form>
+    </div>
+  );
+}
 
 export default function Login() {
   const { user, login } = useAuth();
+  const selfService = useSelfService();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -25,21 +48,23 @@ export default function Login() {
   };
 
   return (
-    <div className="login-page">
-      <form className="card login-card" onSubmit={submit}>
-        <h1>Service Operations</h1>
-        <p className="muted">Printers &amp; Vacuum Cleaners</p>
-        <label>
-          Username
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" />
-        </label>
-        <label>
-          Password
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-        </label>
-        {error && <div className="alert error">{error}</div>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-    </div>
+    <AuthCard title="Service Operations" subtitle="Printers & Vacuum Cleaners" onSubmit={submit}>
+      <label>
+        Username
+        <input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" autoCapitalize="none" />
+      </label>
+      <label>
+        Password
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+      </label>
+      {error && <div className="alert error">{error}</div>}
+      <button className="btn primary" disabled={busy || !username || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
+      {selfService && (
+        <div className="auth-links">
+          <Link to="/forgot-password">Forgot password?</Link>
+          <Link to="/signup">Create account</Link>
+        </div>
+      )}
+    </AuthCard>
   );
 }

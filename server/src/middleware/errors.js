@@ -22,6 +22,9 @@ export function errorHandler(err, req, res, _next) {
     });
   }
   const status = err.status || 500;
-  if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Something went wrong on the server' : err.message });
+  // HttpError messages are written for users (even 503 "not available"); other 5xx errors
+  // (Zoho, Supabase, bugs) can contain internal details, so they get a generic message.
+  const expose = err instanceof HttpError || status < 500;
+  if (!expose) console.error(err);
+  res.status(status).json({ error: expose ? err.message : 'Something went wrong on the server' });
 }

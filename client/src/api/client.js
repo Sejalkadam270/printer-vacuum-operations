@@ -21,6 +21,10 @@ async function request(method, path, body) {
     setToken(null);
     window.dispatchEvent(new Event('ops:logout'));
   }
+  // An admin reset this user's password: the app shows the "choose a new password" screen.
+  if (res.status === 403 && data?.code === 'PASSWORD_CHANGE_REQUIRED') {
+    window.dispatchEvent(new Event('ops:password-change'));
+  }
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
@@ -28,6 +32,10 @@ async function request(method, path, body) {
 export const api = {
   login: (username, password) => request('POST', '/auth/login', { username, password }),
   me: () => request('GET', '/auth/me'),
+  authOptions: () => request('GET', '/auth/options'),
+  signup: (data) => request('POST', '/auth/signup', data),
+  forgotPassword: (username) => request('POST', '/auth/forgot', { username }),
+  changePassword: (currentPassword, newPassword) => request('POST', '/auth/change-password', { currentPassword, newPassword }),
   config: () => request('GET', '/meta/config'),
   agents: () => request('GET', '/meta/agents'),
   dashboard: () => request('GET', '/dashboard/summary'),
@@ -43,6 +51,7 @@ export const api = {
   listUsers: () => request('GET', '/users'),
   createUser: (data) => request('POST', '/users', data),
   updateUser: (id, data) => request('PATCH', `/users/${encodeURIComponent(id)}`, data),
+  resetUserPassword: (id) => request('POST', `/users/${encodeURIComponent(id)}/reset-password`),
   warehouseQueue: () => request('GET', '/warehouse/queue'),
   warehouseFindAwb: (awb) => request('GET', `/warehouse/awb/${encodeURIComponent(awb)}`),
   saveWarehouseCheck: (id, data) => request('PUT', `/warehouse/${encodeURIComponent(id)}/check`, data),

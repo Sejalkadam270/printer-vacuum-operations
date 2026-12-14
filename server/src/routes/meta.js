@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, ISSUE_CATEGORIES, AWB_PATTERN } from '../config/constants.js';
-import { store } from '../services/store/index.js';
+import { accounts } from '../services/accounts/index.js';
 import { asyncHandler } from '../middleware/errors.js';
 
 const router = Router();
@@ -20,8 +20,9 @@ router.get('/config', (req, res) => {
 
 // Agents list (for showing names next to IDs). No password hashes leave the server.
 router.get('/agents', asyncHandler(async (req, res) => {
-  const users = await store.listUsers();
-  res.json(users.map((u) => ({ id: u.UserID, name: u.Name, role: u.Role, active: u.Active !== 'No' })));
+  // Sign-ups that were never approved have no reports, so they're left out.
+  const users = (await accounts.list()).filter((u) => u.status !== 'pending' && u.status !== 'rejected');
+  res.json(users.map((u) => ({ id: u.id, name: u.name, role: u.role, active: u.status === 'active' })));
 }));
 
 export default router;

@@ -15,10 +15,14 @@ export function AuthProvider({ children }) {
       return;
     }
     try {
-      const [{ user: me }, cfg, agentList] = await Promise.all([api.me(), api.config(), api.agents()]);
+      const { user: me } = await api.me();
+      // After an admin password reset only the "choose a new password" screen is available.
+      if (!me.mustChangePassword) {
+        const [cfg, agentList] = await Promise.all([api.config(), api.agents()]);
+        setAppConfig(cfg);
+        setAgents(agentList);
+      }
       setUser(me);
-      setAppConfig(cfg);
-      setAgents(agentList);
     } catch {
       setToken(null);
       setUser(null);
@@ -30,9 +34,20 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     loadSession();
     const onLogout = () => setUser(null);
+    const onPasswordChange = () => setUser((u) => (u ? { ...u, mustChangePassword: true } : u));
     window.addEventListener('ops:logout', onLogout);
-    return () => window.removeEventListener('ops:logout', onLogout);
+    window.addEventListener('ops:password-change', onPasswordChange);
+    return () => {
+      window.removeEventListener('ops:logout', onLogout);
+      window.removeEventListener('ops:password-change', onPasswordChange);
+    };
   }, [loadSession]);
+
+  // After the user picks a new password: refresh the session (loads the rest of the app).
+  const changePassword = async (currentPassword, newPassword) => {
+    await api.changePassword(currentPassword, newPassword);
+    await loadSession();
+  };
 
   const login = async (username, password) => {
     const { token } = await api.login(username, password);
@@ -52,7 +67,7 @@ export function AuthProvider({ children }) {
   const activeAgents = agents.filter((a) => a.role === 'agent' && a.active);
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, logout, appConfig, agentName, activeAgents, refreshUsers }}>
+    <AuthContext.Provider value={{ user, ready, login, logout, changePassword, appConfig, agentName, activeAgents, refreshUsers }}>
       {children}
     </AuthContext.Provider>
   );

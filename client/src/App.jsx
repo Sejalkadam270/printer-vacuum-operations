@@ -2,6 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
+import Signup from './pages/Signup.jsx';
+import ForgotPassword from './pages/ForgotPassword.jsx';
+import ChangePassword from './pages/ChangePassword.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import ProductSelect from './pages/ProductSelect.jsx';
 import ProductHistory from './pages/ProductHistory.jsx';
@@ -18,11 +21,14 @@ import WarehouseNew from './pages/WarehouseNew.jsx';
 // Each role's start page. Warehouse staff only use the warehouse pages.
 const HOME = { warehouse: '/warehouse' };
 const STAFF = ['admin', 'agent'];
+const EVERYONE = ['admin', 'agent', 'warehouse'];
 
 function Protected({ children, roles = STAFF }) {
   const { user, ready } = useAuth();
   if (!ready) return <div className="center muted">Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
+  // After an admin password reset nothing else is available until a new password is chosen.
+  if (user.mustChangePassword) return <ChangePassword forced />;
   if (!roles.includes(user.role)) return <Navigate to={HOME[user.role] || '/'} replace />;
   return <Layout>{children}</Layout>;
 }
@@ -31,6 +37,9 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/account/password" element={<Protected roles={EVERYONE}><ChangePassword /></Protected>} />
       <Route path="/" element={<Protected><Dashboard /></Protected>} />
       <Route path="/products" element={<Protected><ProductSelect /></Protected>} />
       <Route path="/products/:type" element={<Protected><ProductHistory /></Protected>} />

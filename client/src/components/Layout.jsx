@@ -17,6 +17,7 @@ export default function Layout({ children }) {
         </nav>
         <div className="user">
           <span>{user.name} <small className="muted">({user.role})</small></span>
+          <NavLink className="btn ghost small" to="/account/password">Change password</NavLink>
           <button className="btn ghost small" onClick={logout}>Log out</button>
         </div>
       </header>

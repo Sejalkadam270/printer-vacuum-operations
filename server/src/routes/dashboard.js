@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { store } from '../services/store/index.js';
+import { accounts } from '../services/accounts/index.js';
 import { z } from 'zod';
 import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, matchModel, missingSteps } from '../config/constants.js';
 import { asyncHandler } from '../middleware/errors.js';
@@ -54,7 +55,7 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
     return d && (!from || d >= from) && (!to || d <= to);
   };
   const today = todayKey();
-  const [reports, users, prints] = await Promise.all([store.listReports(), store.listUsers(), store.listLabelPrints()]);
+  const [reports, users, prints] = await Promise.all([store.listReports(), accounts.list(), store.listLabelPrints()]);
 
   const agents = new Map();
   const blank = (id, name, active = true) => ({
@@ -63,7 +64,7 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
     attended: 0, unattended: 0, sentToWarehouse: 0,
     videosUploaded: 0, labelsPrinted: 0, completionRate: 0, pendingReports: [],
   });
-  for (const u of users) if (u.Role === 'agent') agents.set(u.UserID, blank(u.UserID, u.Name, u.Active !== 'No'));
+  for (const u of users) if (u.role === 'agent' && u.status !== 'pending' && u.status !== 'rejected') agents.set(u.id, blank(u.id, u.name, u.status === 'active'));
 
   let unassigned = 0;
   for (const r of reports) {
