@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
-import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES, WAREHOUSE_STATUS, warehouseBlockers } from '../config/constants.js';
+import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATEGORIES, AWB_PATTERN, LABEL_SIZES, WAREHOUSE_STATUS, warehouseBlockers, PRODUCT_MODELS, matchModel, sectionOf } from '../config/constants.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { newId, nowStamp } from '../utils/ids.js';
+import { dayKey, todayKey } from '../utils/dates.js';
 
 const router = Router();
 
@@ -44,11 +45,16 @@ async function getOr404(id) {
 }
 
 // GET /api/reports?productType=printer&status=Attended&mine=1&agent=<id|unassigned>
+//   &today=1 (created today) &model=<product model> &issue=yes &category=<issue category>
 router.get('/', asyncHandler(async (req, res) => {
-  const { productType, status, mine, agent } = req.query;
+  const { productType, status, mine, agent, today, model, issue, category } = req.query;
   let rows = await store.listReports();
   if (productType) rows = rows.filter((r) => r.ProductType === productType);
   if (status) rows = rows.filter((r) => r.HandlingStatus === status);
+  if (today === '1') rows = rows.filter((r) => dayKey(r.CreatedAt) === todayKey());
+  if (model) rows = rows.filter((r) => Object.keys(PRODUCT_MODELS).some((t) => matchModel(t, r.ProductName) === model));
+  if (issue === 'yes') rows = rows.filter((r) => r.IssueFound === 'Yes');
+  if (category) rows = rows.filter((r) => r.IssueFound === 'Yes' && r.IssueCategory === category);
   if (mine === '1') rows = rows.filter((r) => r.AssignedAgent === req.user.id || r.CreatedBy === req.user.id);
   if (agent === 'unassigned') rows = rows.filter((r) => !r.AssignedAgent);
   else if (agent) rows = rows.filter((r) => r.AssignedAgent === agent);
@@ -58,22 +64,33 @@ router.get('/', asyncHandler(async (req, res) => {
 
 router.get('/:id', asyncHandler(async (req, res) => {
   const report = await getOr404(req.params.id);
-  const [history, assignments, labelPrints] = await Promise.all([
+  const [history, assignments, labelPrints, warehouseCheck] = await Promise.all([
     store.listStatusHistory(report.ReportID),
     store.listAssignments(report.ReportID),
     store.listLabelPrints(report.ReportID),
+    store.getWarehouseCheck(report.ReportID).catch((err) => {
+      // The WarehouseChecks tab is newer than the others; until `npm run sheet:init`
+      // creates it, reports must still open.
+      console.error('Reading WarehouseChecks failed:', err.message);
+      return null;
+    }),
   ]);
   res.json({
     report,
     history: history.sort((a, b) => a.ChangedAt.localeCompare(b.ChangedAt)),
     assignments: assignments.sort((a, b) => a.AssignedAt.localeCompare(b.AssignedAt)),
     labelPrints: labelPrints.sort((a, b) => b.PrintedAt.localeCompare(a.PrintedAt)),
+    warehouseCheck,
   });
 }));
 
+// Creating and changing reports is agent/admin work; warehouse staff only read them
+// (their verdict goes through /api/warehouse).
+const staffOnly = requireRole('admin', 'agent');
+
 // POST /api/reports/:id/labels { size: '50x50' | '50x30' } — Step 9: records who printed a label.
 // The browser can't confirm the paper actually came out, so this logs the Print click.
-router.post('/:id/labels', asyncHandler(async (req, res) => {
+router.post('/:id/labels', staffOnly, asyncHandler(async (req, res) => {
   const { size } = z.object({ size: z.enum(LABEL_SIZES) }).parse(req.body);
   const report = await getOr404(req.params.id);
   const now = nowStamp();
@@ -106,8 +123,19 @@ router.patch('/:id/assign', requireRole('admin'), asyncHandler(async (req, res) 
   res.json(updated);
 }));
 
-router.post('/', asyncHandler(async (req, res) => {
+router.post('/', staffOnly, asyncHandler(async (req, res) => {
   const input = createSchema.parse(req.body);
+
+  // Each section only takes its own products (e.g. Printers: DEV Printer).
+  const model = matchModel(input.productType, input.productName);
+  if (!model) {
+    const section = PRODUCT_TYPES[input.productType].label;
+    const other = sectionOf(input.productName);
+    throw new HttpError(400, other
+      ? `"${input.productName}" is a ${PRODUCT_TYPES[other].label} product. You can't create it under ${section}; use ${PRODUCT_TYPES[other].label} instead.`
+      : `"${input.productName}" is not a ${section} product. Under ${section} you can only create reports for: ${PRODUCT_MODELS[input.productType].join(', ')}.`);
+  }
+  input.productName = model;
 
   if (!input.allowDuplicate) {
     const open = (await store.findReportsByAwb(input.awb)).filter((r) => !COMPLETED_STATUSES.includes(r.HandlingStatus));
@@ -145,7 +173,7 @@ router.post('/', asyncHandler(async (req, res) => {
   res.status(201).json(report);
 }));
 
-router.patch('/:id/status', asyncHandler(async (req, res) => {
+router.patch('/:id/status', staffOnly, asyncHandler(async (req, res) => {
   const { status, notes } = statusSchema.parse(req.body);
   const report = await getOr404(req.params.id);
   if (report.HandlingStatus === status) return res.json(report);
@@ -169,7 +197,7 @@ router.patch('/:id/status', asyncHandler(async (req, res) => {
   res.json(updated);
 }));
 
-router.put('/:id/issue', asyncHandler(async (req, res) => {
+router.put('/:id/issue', staffOnly, asyncHandler(async (req, res) => {
   const input = issueSchema.parse(req.body);
   const report = await getOr404(req.params.id);
   const allowed = ISSUE_CATEGORIES[report.ProductType] || [];

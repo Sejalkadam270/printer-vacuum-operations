@@ -34,8 +34,18 @@ export async function uploadFile({ buffer, filename, parentId = config.zoho.work
   return item?.resource_id || item?.['resource_id'];
 }
 
+// Zoho rejects link names longer than ~50 characters ("Parameter length more than permitted"),
+// and long video file names (e.g. ..._Warehouse.mp4) exceed that. The link name is only a label,
+// so it is shortened; the file keeps its full name.
+const MAX_LINK_NAME = 40;
+export const linkLabel = (name) => {
+  const base = String(name || 'link').replace(/\.mp4$/i, '');
+  return [...base].slice(0, MAX_LINK_NAME).join('');
+};
+
 // Creates an external (public) view-only share link and returns its URL.
-export async function createExternalLink(resourceId, linkName) {
+export async function createExternalLink(resourceId, name) {
+  const linkName = linkLabel(name);
   const res = await zohoRequest({
     method: 'POST',
     url: `${wdBase()}/links`,

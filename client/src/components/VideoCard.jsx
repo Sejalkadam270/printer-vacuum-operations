@@ -33,10 +33,10 @@ function videoDuration(blob) {
 }
 
 // Uploads with progress (fetch has no upload progress).
-function uploadVideo(reportId, blob, onProgress) {
+function uploadVideo(base, blob, onProgress) {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/reports/${encodeURIComponent(reportId)}/video`);
+    xhr.open('POST', `${base}/video`);
     xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
     xhr.setRequestHeader('Content-Type', (blob.type || 'video/webm').split(';')[0]);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
@@ -53,24 +53,23 @@ function uploadVideo(reportId, blob, onProgress) {
 
 // On Vercel: requests over 4.5 MB are rejected, so the video goes straight from the
 // browser to Vercel Blob, then the server takes it from there to WorkDrive.
-async function uploadViaBlob(reportId, blob, access, onProgress) {
+async function uploadViaBlob(base, blobPath, blob, access, onProgress) {
   const { upload } = await import('@vercel/blob/client');
   const type = (blob.type || 'video/webm').split(';')[0];
   const ext = type.includes('mp4') ? 'mp4' : type.includes('quicktime') ? 'mov' : 'webm';
-  const id = encodeURIComponent(reportId);
   const auth = { Authorization: `Bearer ${getToken()}` };
   const file = new File([blob], `video.${ext}`, { type });
 
-  const uploaded = await upload(`videos/${reportId}/video.${ext}`, file, {
+  const uploaded = await upload(`${blobPath}/video.${ext}`, file, {
     access,
-    handleUploadUrl: `/api/reports/${id}/video/blob-token`,
+    handleUploadUrl: `${base}/video/blob-token`,
     headers: auth,
     multipart: file.size > 8 * 1024 * 1024,
     onUploadProgress: ({ percentage }) => onProgress(Math.round(percentage)),
   });
   onProgress(100);
 
-  const res = await fetch(`/api/reports/${id}/video/from-blob`, {
+  const res = await fetch(`${base}/video/from-blob`, {
     method: 'POST',
     headers: { ...auth, 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: uploaded.url, contentType: type }),
@@ -81,7 +80,17 @@ async function uploadViaBlob(reportId, blob, access, onProgress) {
 }
 
 // Step 8: open camera (switchable), record up to 90 s, preview / retake, upload to Zoho WorkDrive.
-export default function VideoCard({ report, onUploaded }) {
+// By default it handles the agent's video on a report; the warehouse passes its own
+// upload address (apiBase), Blob folder, current video and title.
+export default function VideoCard({
+  report,
+  onUploaded,
+  apiBase = `/api/reports/${encodeURIComponent(report.ReportID)}`,
+  blobFolder = 'videos',
+  videoURL = report.VideoURL,
+  videoUploadedAt = report.VideoUploadedAt,
+  title = `Video (up to ${MAX_SECONDS} seconds)`,
+}) {
   const { appConfig } = useAuth();
   // idle | ready (camera open, not recording) | recording | preview | uploading | processing
   const [mode, setMode] = useState('idle');
@@ -239,8 +248,8 @@ export default function VideoCard({ report, onUploaded }) {
         if (p >= 100) setMode('processing');
       };
       const updated = appConfig?.videoUpload === 'blob'
-        ? await uploadViaBlob(report.ReportID, blobRef.current, appConfig.blobAccess, onProgress)
-        : await uploadVideo(report.ReportID, blobRef.current, onProgress);
+        ? await uploadViaBlob(apiBase, `${blobFolder}/${report.ReportID}`, blobRef.current, appConfig.blobAccess, onProgress)
+        : await uploadVideo(apiBase, blobRef.current, onProgress);
       setMessage('Video uploaded to Zoho WorkDrive.');
       setMode('idle');
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -259,12 +268,12 @@ export default function VideoCard({ report, onUploaded }) {
 
   return (
     <section className="card">
-      <h2>Video (up to {MAX_SECONDS} seconds)</h2>
+      <h2>{title}</h2>
 
-      {report.VideoURL && mode === 'idle' && (
+      {videoURL && mode === 'idle' && (
         <div className="alert success">
-          Video saved {formatDateTime(report.VideoUploadedAt)} ·{' '}
-          <a href={report.VideoURL} target="_blank" rel="noreferrer">Open in WorkDrive</a>
+          Video saved {formatDateTime(videoUploadedAt)} ·{' '}
+          <a href={videoURL} target="_blank" rel="noreferrer">Open in WorkDrive</a>
         </div>
       )}
 
@@ -308,7 +317,7 @@ export default function VideoCard({ report, onUploaded }) {
           </label>
         )}
         {mode === 'idle' && (
-          <button className="btn primary" onClick={openCamera}>{report.VideoURL ? 'Record new video' : 'Create video'}</button>
+          <button className="btn primary" onClick={openCamera}>{videoURL ? 'Record new video' : 'Create video'}</button>
         )}
         {mode === 'ready' && (
           <>

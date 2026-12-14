@@ -45,11 +45,14 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  // Reloads the user list (after an admin adds or changes a login).
+  const refreshUsers = useCallback(() => api.agents().then(setAgents).catch(() => {}), []);
+
   const agentName = (id) => (id === 'self' ? 'Self' : agents.find((a) => a.id === id)?.name || id || '—');
   const activeAgents = agents.filter((a) => a.role === 'agent' && a.active);
 
   return (
-    <AuthContext.Provider value={{ user, ready, login, logout, appConfig, agentName, activeAgents }}>
+    <AuthContext.Provider value={{ user, ready, login, logout, appConfig, agentName, activeAgents, refreshUsers }}>
       {children}
     </AuthContext.Provider>
   );

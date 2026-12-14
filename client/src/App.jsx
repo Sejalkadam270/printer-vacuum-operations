@@ -8,11 +8,22 @@ import ProductHistory from './pages/ProductHistory.jsx';
 import NewReport from './pages/NewReport.jsx';
 import ReportDetail from './pages/ReportDetail.jsx';
 import AgentPerformance from './pages/AgentPerformance.jsx';
+import Admin from './pages/Admin.jsx';
+import Reports from './pages/Reports.jsx';
+import Users from './pages/Users.jsx';
+import Warehouse from './pages/Warehouse.jsx';
+import WarehouseCheck from './pages/WarehouseCheck.jsx';
+import WarehouseNew from './pages/WarehouseNew.jsx';
 
-function Protected({ children }) {
+// Each role's start page. Warehouse staff only use the warehouse pages.
+const HOME = { warehouse: '/warehouse' };
+const STAFF = ['admin', 'agent'];
+
+function Protected({ children, roles = STAFF }) {
   const { user, ready } = useAuth();
   if (!ready) return <div className="center muted">Loading…</div>;
   if (!user) return <Navigate to="/login" replace />;
+  if (!roles.includes(user.role)) return <Navigate to={HOME[user.role] || '/'} replace />;
   return <Layout>{children}</Layout>;
 }
 
@@ -24,8 +35,14 @@ export default function App() {
       <Route path="/products" element={<Protected><ProductSelect /></Protected>} />
       <Route path="/products/:type" element={<Protected><ProductHistory /></Protected>} />
       <Route path="/products/:type/new" element={<Protected><NewReport /></Protected>} />
-      <Route path="/reports/:id" element={<Protected><ReportDetail /></Protected>} />
+      <Route path="/reports" element={<Protected><Reports /></Protected>} />
+      <Route path="/reports/:id" element={<Protected roles={[...STAFF, 'warehouse']}><ReportDetail /></Protected>} />
       <Route path="/agents" element={<Protected><AgentPerformance /></Protected>} />
+      <Route path="/admin" element={<Protected><Admin /></Protected>} />
+      <Route path="/users" element={<Protected><Users /></Protected>} />
+      <Route path="/warehouse" element={<Protected roles={['warehouse', 'admin']}><Warehouse /></Protected>} />
+      <Route path="/warehouse/new/:type" element={<Protected roles={['warehouse', 'admin']}><WarehouseNew /></Protected>} />
+      <Route path="/warehouse/:id" element={<Protected roles={['warehouse', 'admin']}><WarehouseCheck /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

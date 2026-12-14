@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 const CameraScanner = lazy(() => import('../components/CameraScanner.jsx'));
 import StatusBadge from '../components/StatusBadge.jsx';
 import { PRODUCT_LABELS, formatDateTime } from '../utils/format.js';
+import { matchModel, sectionOf } from '../utils/products.js';
 
 const EMPTY = { customerName: '', customerPhone: '', productName: '' };
 
@@ -38,17 +39,23 @@ export default function NewReport() {
     try {
       const res = await api.lookupAwb(value);
       setLookup(res);
+      const models = appConfig?.productModels?.[type] || [];
+      // Product: the CRM product if it belongs to this section; without CRM data,
+      // preselect it when the section has only one product.
+      const productName = res.details
+        ? matchModel(appConfig?.productModels, type, res.details.productName) || ''
+        : models.length === 1 ? models[0] : '';
       setForm(res.details ? {
         customerName: res.details.customerName || '',
         customerPhone: res.details.customerPhone || '',
-        productName: res.details.productName || '',
-      } : EMPTY);
+        productName,
+      } : { ...EMPTY, productName });
     } catch (err) {
       setError(err.message);
     } finally {
       setBusy(false);
     }
-  }, [appConfig]);
+  }, [appConfig, type]);
 
   const onDetected = useCallback((text) => {
     setCamera(false);
@@ -82,6 +89,12 @@ export default function NewReport() {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const openReports = lookup?.existingReports || [];
+
+  // Each section only takes its own products (Printers: DEV Printer, Vacuum: CVC models).
+  const models = appConfig?.productModels?.[type] || [];
+  const crmProduct = lookup?.details?.productName || '';
+  const wrongProduct = !!lookup?.details && !matchModel(appConfig?.productModels, type, crmProduct);
+  const otherSection = wrongProduct ? sectionOf(appConfig?.productModels, crmProduct) : null;
 
   return (
     <>
@@ -123,7 +136,26 @@ export default function NewReport() {
         </div>
       )}
 
-      {lookup && (
+      {lookup && wrongProduct && (
+        <div className="alert error">
+          {otherSection ? (
+            <>
+              AWB {lookup.awb} is for <strong>{crmProduct}</strong>, which is a <strong>{PRODUCT_LABELS[otherSection]}</strong> product.
+              You can't create it under {PRODUCT_LABELS[type]}.
+              <div className="alert-actions">
+                <Link className="btn ghost small" to={`/products/${otherSection}/new`}>Go to {PRODUCT_LABELS[otherSection]}</Link>
+              </div>
+            </>
+          ) : (
+            <>
+              AWB {lookup.awb} is for <strong>{crmProduct || 'an unknown product'}</strong>, which is not a {PRODUCT_LABELS[type]} product.
+              You can't create it here. Under {PRODUCT_LABELS[type]} you can only report: {models.join(', ')}.
+            </>
+          )}
+        </div>
+      )}
+
+      {lookup && !wrongProduct && (
         <form className="card" onSubmit={submit}>
           <h2>2. Customer &amp; product details</h2>
           {lookup.details ? (
@@ -149,10 +181,15 @@ export default function NewReport() {
               {fieldErrors.customerName && <span className="field-error">{fieldErrors.customerName}</span>}</label>
             <label>Customer number (DT Number)<input value={form.customerPhone} onChange={set('customerPhone')} inputMode="tel" />
               {fieldErrors.customerPhone && <span className="field-error">{fieldErrors.customerPhone}</span>}</label>
-            <label>Product name *<input value={form.productName} onChange={set('productName')} />
-              {fieldErrors.productName && <span className="field-error">{fieldErrors.productName}</span>}</label>          </div>
+            <label>Product *
+              <select value={form.productName} onChange={set('productName')}>
+                <option value="">Select…</option>
+                {models.map((m) => <option key={m}>{m}</option>)}
+              </select>
+              {fieldErrors.productName && <span className="field-error">{fieldErrors.productName}</span>}</label>
+          </div>
           <div className="actions">
-            <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : 'Create report'}</button>
+            <button className="btn primary" disabled={busy || !form.productName}>{busy ? 'Saving…' : 'Create report'}</button>
           </div>
         </form>
       )}

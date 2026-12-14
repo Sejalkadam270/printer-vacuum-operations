@@ -38,6 +38,8 @@ export const config = {
       },
     },
     workdriveFolderId: env.ZOHO_WORKDRIVE_FOLDER_ID || '',
+    // Warehouse check videos (Webapp_warehouse_issue_video). Empty = agents' folder.
+    workdriveWarehouseFolderId: env.ZOHO_WORKDRIVE_WAREHOUSE_FOLDER_ID || '',
     sheetResourceId: env.ZOHO_SHEET_RESOURCE_ID || '',
   },
 };

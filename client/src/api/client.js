@@ -40,4 +40,11 @@ export const api = {
   assign: (id, agentId) => request('PATCH', `/reports/${encodeURIComponent(id)}/assign`, { agentId }),
   recordLabelPrint: (id, size) => request('POST', `/reports/${encodeURIComponent(id)}/labels`, { size }),
   agentPerformance: (params = {}) => request('GET', `/dashboard/agents?${new URLSearchParams(params)}`),
+  listUsers: () => request('GET', '/users'),
+  createUser: (data) => request('POST', '/users', data),
+  updateUser: (id, data) => request('PATCH', `/users/${encodeURIComponent(id)}`, data),
+  warehouseQueue: () => request('GET', '/warehouse/queue'),
+  warehouseFindAwb: (awb) => request('GET', `/warehouse/awb/${encodeURIComponent(awb)}`),
+  saveWarehouseCheck: (id, data) => request('PUT', `/warehouse/${encodeURIComponent(id)}/check`, data),
+  adminAnalytics: (params = {}) => request('GET', `/admin/analytics?${new URLSearchParams(params)}`),
 };

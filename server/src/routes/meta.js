@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { PRODUCT_TYPES, STATUSES, ISSUE_CATEGORIES, AWB_PATTERN } from '../config/constants.js';
+import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, ISSUE_CATEGORIES, AWB_PATTERN } from '../config/constants.js';
 import { store } from '../services/store/index.js';
 import { asyncHandler } from '../middleware/errors.js';
 
@@ -10,6 +10,7 @@ router.get('/config', (req, res) => {
     productTypes: Object.values(PRODUCT_TYPES),
     statuses: STATUSES,
     issueCategories: ISSUE_CATEGORIES,
+    productModels: PRODUCT_MODELS,
     awbPattern: AWB_PATTERN.source,
     // 'blob' on Vercel (uploads go through Vercel Blob), 'direct' on a normal server.
     videoUpload: process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'direct',

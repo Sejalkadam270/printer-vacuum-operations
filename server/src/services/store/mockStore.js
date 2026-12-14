@@ -79,6 +79,17 @@ export const mockStore = {
     });
   },
 
+  async updateUser(id, patch) {
+    return enqueue(() => {
+      const db = load();
+      const idx = db.Users.findIndex((u) => u.UserID === id);
+      if (idx === -1) return null;
+      db.Users[idx] = normalizeRow('Users', { ...db.Users[idx], ...patch, UserID: id });
+      save(db);
+      return db.Users[idx];
+    });
+  },
+
   async listReports() {
     return load().Reports;
   },
@@ -116,7 +127,8 @@ export const mockStore = {
     });
   },
   async listStatusHistory(reportId) {
-    return load().StatusHistory.filter((h) => h.ReportID === reportId);
+    const rows = load().StatusHistory;
+    return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
   },
 
   async addLabelPrint(entry) {
@@ -140,6 +152,26 @@ export const mockStore = {
   },
   async listAssignments(reportId) {
     return load().Assignments.filter((a) => a.ReportID === reportId);
+  },
+
+  async listWarehouseChecks() {
+    return load().WarehouseChecks || [];
+  },
+  async getWarehouseCheck(reportId) {
+    return (load().WarehouseChecks || []).find((c) => c.ReportID === reportId) || null;
+  },
+  // Creates the report's check row, or updates it if it exists.
+  async saveWarehouseCheck(reportId, patch) {
+    return enqueue(() => {
+      const db = load();
+      const rows = (db.WarehouseChecks ||= []);
+      const idx = rows.findIndex((c) => c.ReportID === reportId);
+      const row = normalizeRow('WarehouseChecks', { ...(idx === -1 ? {} : rows[idx]), ...patch, ReportID: reportId });
+      if (idx === -1) rows.push(row);
+      else rows[idx] = row;
+      save(db);
+      return row;
+    });
   },
 };
 

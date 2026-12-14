@@ -8,9 +8,12 @@ export default function Layout({ children }) {
       <header className="topbar">
         <div className="brand">Service Operations</div>
         <nav>
-          <NavLink to="/" end>Dashboard</NavLink>
-          <NavLink to="/products">Products</NavLink>
+          {user.role !== 'warehouse' && <NavLink to="/" end>Dashboard</NavLink>}
+          {user.role !== 'warehouse' && <NavLink to="/products">Products</NavLink>}
+          {['warehouse', 'admin'].includes(user.role) && <NavLink to="/warehouse">Warehouse</NavLink>}
+          {user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
           {user.role === 'admin' && <NavLink to="/agents">Agent performance</NavLink>}
+          {user.role === 'admin' && <NavLink to="/users">Users</NavLink>}
         </nav>
         <div className="user">
           <span>{user.name} <small className="muted">({user.role})</small></span>

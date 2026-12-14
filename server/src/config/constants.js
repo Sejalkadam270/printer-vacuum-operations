@@ -4,22 +4,71 @@ export const PRODUCT_TYPES = {
   vacuum: { key: 'vacuum', label: 'Vacuum Cleaners' },
 };
 
+// The products (CRM product names) each section handles. A report can only be created
+// under a section for one of its products.
+export const PRODUCT_MODELS = {
+  printer: ['DEV Printer'],
+  vacuum: ['CVC – Mustangg Full Product', 'CVC – Stark Full Product'],
+};
+
+// Compares names loosely: case, extra spaces and the kind of dash (– — -) don't matter.
+const modelKey = (name) => String(name || '').toLowerCase().replace(/[‐-―−-]/g, '-').replace(/\s*-\s*/g, ' - ').replace(/\s+/g, ' ').trim();
+
+// The official model name if `name` is one of the section's products, else null.
+export function matchModel(type, name) {
+  const key = modelKey(name);
+  return (PRODUCT_MODELS[type] || []).find((m) => modelKey(m) === key) || null;
+}
+
+// Which section a product name belongs to, or null if it's in none.
+export function sectionOf(name) {
+  return Object.keys(PRODUCT_MODELS).find((type) => matchModel(type, name)) || null;
+}
+
 // Handling statuses. "Completed" / "Pending" grouping is still to be confirmed
 // by the business (open question 4); keep it in one place so it is easy to change.
 export const STATUSES = ['Unattended', 'Attended', 'Sent to Warehouse'];
 export const DEFAULT_STATUS = 'Unattended';
 export const COMPLETED_STATUSES = ['Attended', 'Sent to Warehouse'];
 
-// PLACEHOLDER issue categories: replace with the real lists (open question).
+// Issue categories per product (from the business). Older reports may still carry the
+// earlier placeholder categories; they are shown as they are.
 export const ISSUE_CATEGORIES = {
-  printer: ['Not powering on', 'Paper jam', 'Print quality', 'Connectivity', 'Physical damage', 'Missing parts', 'Other'],
-  vacuum: ['Not powering on', 'Weak suction', 'Battery / charging', 'Noise', 'Physical damage', 'Missing parts', 'Other'],
+  printer: [
+    'App & Connection Issues',
+    'Query / General Questions',
+    'Screen error',
+    'Demo / Help / Assistance Required',
+    'Damaged / Breakage',
+    'Charging / Power Issues',
+    'Printing Errors',
+    'Missing Items',
+    'Roll Paper / Media Issues',
+    'Other Issues',
+  ],
+  vacuum: [
+    'Leakage/Breakage Issues',
+    'Spark/Electrical Issues',
+    'Battery Issues',
+    'Charging Issues',
+    'Motor Issues',
+    'Suction/Performance Issues',
+    'VC Query/General Questions',
+    'VC Demo/Help/Assistance Required',
+    'VC Missing Items',
+    'VC Other Issues',
+  ],
 };
+
+// "New issues" = problems outside the known list, reported under these categories.
+// Admins review them (and may turn a recurring one into a proper category).
+export const NEW_ISSUE_CATEGORIES = ['Other Issues', 'VC Other Issues'];
 
 // AWB rule until the real courier formats are known: 6–25 letters/digits.
 export const AWB_PATTERN = /^[A-Za-z0-9]{6,25}$/;
 
-export const ROLES = ['admin', 'agent'];
+// warehouse = staff who check products after agents send them to the warehouse.
+export const ROLES = ['admin', 'agent', 'warehouse'];
 
 // Label sizes the app can print (Step 9).
 export const LABEL_SIZES = ['50x50', '50x30'];

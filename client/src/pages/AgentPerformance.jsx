@@ -3,29 +3,11 @@ import { Link, Navigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
+import DateFilter, { presetRange } from '../components/DateFilter.jsx';
 import { formatDateTime } from '../utils/format.js';
 
 // Step 11 (admins only): per-agent performance. A report is Completed only when it is
 // fully documented: status Attended / Sent to Warehouse + issue report saved + video uploaded.
-
-const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-function presetRange(preset) {
-  const now = new Date();
-  const today = ymd(now);
-  if (preset === 'today') return { from: today, to: today };
-  if (preset === '7d') return { from: ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6)), to: today };
-  if (preset === 'month') return { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: today };
-  return {}; // all time
-}
-
-const PRESETS = [
-  ['today', 'Today'],
-  ['7d', 'Last 7 days'],
-  ['month', 'This month'],
-  ['all', 'All time'],
-  ['custom', 'Custom'],
-];
 
 function Stat({ label, value, tone }) {
   return (
@@ -65,18 +47,7 @@ export default function AgentPerformance() {
     <>
       <h1>Agent performance</h1>
 
-      <div className="date-filters">
-        {PRESETS.map(([key, label]) => (
-          <button key={key} className={`btn small ${preset === key ? 'primary' : 'ghost'}`} onClick={() => setPreset(key)}>{label}</button>
-        ))}
-        {preset === 'custom' && (
-          <>
-            <input type="date" value={custom.from || ''} max={custom.to || undefined} onChange={(e) => setCustom((c) => ({ ...c, from: e.target.value }))} />
-            <span className="muted">to</span>
-            <input type="date" value={custom.to || ''} min={custom.from || undefined} onChange={(e) => setCustom((c) => ({ ...c, to: e.target.value }))} />
-          </>
-        )}
-      </div>
+      <DateFilter preset={preset} onPreset={setPreset} custom={custom} onCustom={setCustom} />
       <p className="muted small">
         Reports are counted by the day they were assigned. <strong>Completed</strong> = status Attended or Sent to Warehouse,
         issue report saved and video uploaded. Anything missing counts as <strong>Pending</strong>.

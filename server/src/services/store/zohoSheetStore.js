@@ -53,6 +53,20 @@ export const zohoSheetStore = {
   async createUser(user) {
     return append(TABS.users, user);
   },
+  async updateUser(id, patch) {
+    return enqueue(async () => {
+      invalidate(TABS.users);
+      const current = (await readTab(TABS.users)).find((u) => u.UserID === id);
+      if (!current) return null;
+      const merged = normalizeRow(TABS.users, { ...current, ...patch, UserID: id });
+      const changed = Object.fromEntries(Object.entries(merged).filter(([k, v]) => current[k] !== v));
+      if (Object.keys(changed).length) {
+        await sheet.updateRecords(TABS.users, sheet.criteriaEquals('UserID', id), asText(changed));
+      }
+      invalidate(TABS.users);
+      return merged;
+    });
+  },
 
   async listReports() {
     return readTab(TABS.reports);
@@ -85,8 +99,10 @@ export const zohoSheetStore = {
   async addStatusHistory(entry) {
     await append(TABS.statusHistory, entry);
   },
+  // All status changes, or only one report's when reportId is given.
   async listStatusHistory(reportId) {
-    return (await readTab(TABS.statusHistory)).filter((h) => h.ReportID === reportId);
+    const rows = await readTab(TABS.statusHistory);
+    return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
   },
 
   async addLabelPrint(entry) {
@@ -103,5 +119,29 @@ export const zohoSheetStore = {
   },
   async listAssignments(reportId) {
     return (await readTab(TABS.assignments)).filter((a) => a.ReportID === reportId);
+  },
+
+  async listWarehouseChecks() {
+    return readTab(TABS.warehouseChecks);
+  },
+  async getWarehouseCheck(reportId) {
+    return (await readTab(TABS.warehouseChecks)).find((c) => c.ReportID === reportId) || null;
+  },
+  // Creates the report's check row, or updates it if it exists.
+  async saveWarehouseCheck(reportId, patch) {
+    const tab = TABS.warehouseChecks;
+    return enqueue(async () => {
+      invalidate(tab);
+      const current = (await readTab(tab)).find((c) => c.ReportID === reportId);
+      const merged = normalizeRow(tab, { ...(current || {}), ...patch, ReportID: reportId });
+      if (!current) {
+        await sheet.addRecords(tab, [asText(merged)]);
+      } else {
+        const changed = Object.fromEntries(Object.entries(merged).filter(([k, v]) => current[k] !== v));
+        if (Object.keys(changed).length) await sheet.updateRecords(tab, sheet.criteriaEquals('ReportID', reportId), asText(changed));
+      }
+      invalidate(tab);
+      return merged;
+    });
   },
 };

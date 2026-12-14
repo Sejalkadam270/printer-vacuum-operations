@@ -11,9 +11,10 @@ const TMP_DIR = path.join(os.tmpdir(), 'ops-videos');
 
 // File name rule from the requirements: AWB_CustomerName_ProductName.mp4
 // Spaces become "-", characters Windows/WorkDrive reject are removed.
-export function videoFileName({ AWB, CustomerName, ProductName }) {
+// suffix tells videos of the same report apart, e.g. '_Warehouse' for the warehouse check video.
+export function videoFileName({ AWB, CustomerName, ProductName }, suffix = '') {
   const clean = (s) => String(s || '').trim().replace(/[\\/:*?"<>|#%{}~&]/g, '').replace(/\s+/g, '-').slice(0, 60) || 'NA';
-  return `${clean(AWB)}_${clean(CustomerName)}_${clean(ProductName)}.mp4`;
+  return `${clean(AWB)}_${clean(CustomerName)}_${clean(ProductName)}${suffix}.mp4`;
 }
 
 function runFfmpeg(args) {

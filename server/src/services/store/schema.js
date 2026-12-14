@@ -7,6 +7,7 @@ export const TABS = {
   assignments: 'Assignments',
   labelPrints: 'LabelPrints',
   users: 'Users',
+  warehouseChecks: 'WarehouseChecks',
 };
 
 export const HEADERS = {
@@ -23,6 +24,11 @@ export const HEADERS = {
   Assignments: ['ReportID', 'AgentID', 'AssignedBy', 'AssignedAt'],
   LabelPrints: ['ReportID', 'AWB', 'LabelSize', 'PrintedBy', 'PrintedAt'],
   Users: ['UserID', 'Name', 'Username', 'PasswordHash', 'Role', 'Active', 'CreatedAt'],
+  // One row per report: the warehouse's verdict on the agent's issue, plus its own video.
+  WarehouseChecks: [
+    'ReportID', 'AWB', 'IssueValid', 'ActualCategory', 'CustomIssue', 'Remarks',
+    'VideoURL', 'VideoFileID', 'VideoUploadedAt', 'CheckedBy', 'CheckedAt', 'UpdatedAt',
+  ],
 };
 
 // Fill every header with '' so rows always have the full column set.

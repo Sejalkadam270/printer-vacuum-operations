@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { store } from '../services/store/index.js';
 import { z } from 'zod';
-import { PRODUCT_TYPES, STATUSES, missingSteps } from '../config/constants.js';
+import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, matchModel, missingSteps } from '../config/constants.js';
 import { asyncHandler } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { dayKey, todayKey } from '../utils/dates.js';
@@ -24,14 +24,21 @@ function summarize(rows, today) {
 router.get('/summary', asyncHandler(async (req, res) => {
   const rows = await store.listReports();
   const today = todayKey();
+  const withCategories = (list) => {
+    const categories = {};
+    for (const r of list) {
+      if (r.IssueFound === 'Yes' && r.IssueCategory) categories[r.IssueCategory] = (categories[r.IssueCategory] || 0) + 1;
+    }
+    return { ...summarize(list, today), categories };
+  };
   const byProduct = {};
   for (const key of Object.keys(PRODUCT_TYPES)) {
     const productRows = rows.filter((r) => r.ProductType === key);
-    const categories = {};
-    for (const r of productRows) {
-      if (r.IssueFound === 'Yes' && r.IssueCategory) categories[r.IssueCategory] = (categories[r.IssueCategory] || 0) + 1;
-    }
-    byProduct[key] = { ...summarize(productRows, today), categories };
+    // Same numbers per model (e.g. CVC – Mustangg / CVC – Stark), for the dashboard dropdown.
+    const models = Object.fromEntries(
+      PRODUCT_MODELS[key].map((m) => [m, withCategories(productRows.filter((r) => matchModel(key, r.ProductName) === m))])
+    );
+    byProduct[key] = { ...withCategories(productRows), models };
   }
   res.json({ overall: summarize(rows, today), byProduct });
 }));

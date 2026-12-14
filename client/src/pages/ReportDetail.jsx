@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -7,6 +7,7 @@ import ProductImage from '../components/ProductImage.jsx';
 import AssignmentCard from '../components/AssignmentCard.jsx';
 import VideoCard from '../components/VideoCard.jsx';
 import LabelCard from '../components/LabelCard.jsx';
+import { VerdictBadge } from './Warehouse.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
 const WAREHOUSE = 'Sent to Warehouse';
@@ -82,7 +83,7 @@ function IssueForm({ report, categories, onSaved }) {
 
 export default function ReportDetail() {
   const { id } = useParams();
-  const { appConfig, agentName } = useAuth();
+  const { user, appConfig, agentName } = useAuth();
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [notes, setNotes] = useState('');
@@ -91,9 +92,12 @@ export default function ReportDetail() {
   const load = () => api.getReport(id).then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Warehouse staff work on their own page for a report.
+  if (user.role === 'warehouse') return <Navigate to={`/warehouse/${encodeURIComponent(id)}`} replace />;
   if (error && !data) return <div className="alert error">{error}</div>;
   if (!data) return <p className="muted">Loading…</p>;
   const { report, history } = data;
+  const check = data.warehouseCheck;
 
   // Sent to Warehouse needs the issue report and video first (the server checks this too).
   const warehouseMissing = [
@@ -177,6 +181,32 @@ export default function ReportDetail() {
           </ol>
         </section>
       </div>
+
+      {(report.HandlingStatus === WAREHOUSE || check) && (
+        <section className="card">
+          <div className="page-head">
+            <h2>Warehouse check</h2>
+            <VerdictBadge issueValid={check?.IssueValid} />
+          </div>
+          {!check?.IssueValid ? (
+            <p className="muted small">The warehouse has not checked this product yet.</p>
+          ) : (
+            <dl className="details">
+              <dt>Agent's issue valid?</dt><dd><strong>{check.IssueValid}</strong></dd>
+              {check.ActualCategory && (<><dt>Actual issue</dt><dd>{check.ActualCategory}</dd></>)}
+              {check.CustomIssue && (<><dt>Custom issue</dt><dd className="pre-wrap">{check.CustomIssue}</dd></>)}
+              {check.Remarks && (<><dt>Remarks</dt><dd className="pre-wrap">{check.Remarks}</dd></>)}
+              <dt>Checked</dt><dd>{formatDateTime(check.CheckedAt)} by {agentName(check.CheckedBy)}</dd>
+            </dl>
+          )}
+          {check?.VideoURL && (
+            <p className="small"><a href={check.VideoURL} target="_blank" rel="noreferrer">Watch warehouse video</a> · {formatDateTime(check.VideoUploadedAt)}</p>
+          )}
+          {user.role === 'admin' && report.HandlingStatus === WAREHOUSE && (
+            <Link className="btn ghost small" to={`/warehouse/${encodeURIComponent(report.ReportID)}`}>Open warehouse check</Link>
+          )}
+        </section>
+      )}
 
       <IssueForm
         key={report.ReportID}
