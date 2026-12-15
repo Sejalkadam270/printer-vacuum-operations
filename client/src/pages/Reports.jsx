@@ -49,7 +49,7 @@ export default function Reports() {
   return (
     <>
       <div className="page-head">
-        <h1>{parts.join(' · ')}</h1>
+        <h1>{parts.join(' · ')}{reports && ` (${reports.length})`}</h1>
         <Link className="btn ghost" to="/">← Dashboard</Link>
       </div>
 
@@ -90,16 +90,6 @@ export default function Reports() {
       )}
       {reports && (
         <>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.75rem' }}>
-            <span style={{
-              background: 'var(--navy)', color: '#fff',
-              borderRadius: '999px', fontSize: '0.78rem', fontWeight: 700,
-              padding: '0.2rem 0.75rem',
-            }}>
-              {reports.length} {reports.length === 1 ? 'report' : 'reports'}
-            </span>
-            {active && <span className="muted small">filtered</span>}
-          </div>
           <ReportTable reports={reports} showProduct />
         </>
       )}

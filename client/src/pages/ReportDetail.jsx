@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
@@ -55,7 +55,7 @@ function IssueForm({ report, categories, onSaved, onDirtyChange }) {
   };
 
   return (
-    <form className="card" onSubmit={save}>
+    <form id="issue" className="card" onSubmit={save}>
       <h2>Issue report</h2>
       <fieldset className="radio-row">
         <legend>Issue found? *</legend>
@@ -100,9 +100,15 @@ export default function ReportDetail() {
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [issueDirty, setIssueDirty] = useState(false);
+  const { hash } = useLocation();
 
   const load =() => api.getReport(id).then(setData).catch((e) => setError(e.message));
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Links such as /reports/R-1#issue scroll to that section once the report has loaded.
+  useEffect(() => {
+    if (data && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+  }, [data, hash]);
 
   // Warehouse staff work on their own page for a report.
   if (user.role === 'warehouse') return <Navigate to={`/warehouse/${encodeURIComponent(id)}`} replace />;

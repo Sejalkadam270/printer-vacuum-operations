@@ -248,7 +248,8 @@ export default function Warehouse() {
         <p className="muted">{q ? 'No products match your search.' : VIEWS[view].empty}</p>
       )}
       {shown.length > 0 && (
-        <div className="table-wrap">
+        <>
+        <div className="table-wrap wh-table">
           <table>
             <thead>
               <tr>
@@ -280,6 +281,41 @@ export default function Warehouse() {
             </tbody>
           </table>
         </div>
+
+        <div className="wh-cards">
+          {shown.map((i) => (
+            <article key={i.id} className="wh-card">
+              <div className="wh-card-top">
+                <Link className="wh-card-awb" to={`/warehouse/${i.id}`}>{i.awb}</Link>
+                <VerdictBadge issueValid={i.issueValid} />
+              </div>
+              <div className="wh-card-meta">
+                <span className="wh-card-customer">{i.customer}</span>
+                <span className="muted"> · {i.productName} ({TYPE_SHORT[i.productType] || i.productType})</span>
+              </div>
+              <div className="wh-card-meta muted small">Sent {formatDateTime(i.sentAt)} by {i.agent}</div>
+              <div className="wh-card-issue">
+                {i.issueFound === 'Yes' && <span className="tc-issue-yes">▲ Agent's issue: {i.category || 'Yes'}</span>}
+                {i.issueFound === 'No' && <span className="tc-issue-no">Agent found no issue</span>}
+                {i.issueFound !== 'Yes' && i.issueFound !== 'No' && <span className="muted">Agent's issue not recorded</span>}
+              </div>
+              {(i.actualCategory || i.customIssue) && (
+                <div className="small">Found: {[i.actualCategory, i.customIssue].filter(Boolean).join(' · ')}</div>
+              )}
+              {i.checked && <div className="muted small">Checked by {i.checkedBy} · {formatDateTime(i.checkedAt)}</div>}
+              <div className="wh-card-videos">
+                <span>Agent video: <VideoLink url={i.videoURL} /></span>
+                <span>Warehouse video: {i.warehouseVideoURL
+                  ? <VideoLink url={i.warehouseVideoURL} />
+                  : <Link to={`/warehouse/${i.id}`}>Record</Link>}</span>
+              </div>
+              <div className="actions">
+                <Link className="btn primary small" to={`/warehouse/${i.id}`}>{i.checked ? 'Open check' : 'Check product'}</Link>
+              </div>
+            </article>
+          ))}
+        </div>
+        </>
       )}
     </>
   );

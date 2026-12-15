@@ -10,7 +10,7 @@ function IssueCellContent({ r }) {
   return <span className="muted" style={{ fontStyle: 'italic', fontSize: '0.8rem' }}>Not recorded</span>;
 }
 
-function AgentCell({ name }) {
+function AgentCell({ name, wrap = false }) {
   if (!name || name === '—') return <span className="muted">—</span>;
   const ini = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
   return (
@@ -22,7 +22,7 @@ function AgentCell({ name }) {
         fontSize: '0.65rem', fontWeight: 700, flexShrink: 0,
         border: '1px solid var(--periwinkle)',
       }}>{ini}</div>
-      <span style={{ fontSize: '0.82rem', maxWidth: '8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
+      <span style={wrap ? { fontSize: '0.8rem', lineHeight: 1.25 } : { fontSize: '0.82rem', maxWidth: '8rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</span>
     </div>
   );
 }
@@ -91,42 +91,38 @@ function DesktopTable({ reports, showProduct, agentName, navigate }) {
   );
 }
 
-/* ── Tablet table: sticky AWB, hides Product + Agent ── */
-function TabletTable({ reports, showProduct, navigate }) {
+/* ── Tablet: touch-friendly cards ── */
+function TabletCards({ reports, showProduct, agentName, navigate }) {
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th className="sticky-col" style={{ minWidth: 130 }}>AWB</th>
-            {showProduct && <th style={{ minWidth: 85 }}>Type</th>}
-            <th style={{ minWidth: 110 }}>Customer</th>
-            <th style={{ minWidth: 120 }}>Issue</th>
-            <th style={{ minWidth: 125 }}>Status</th>
-            <th style={{ minWidth: 120 }}>Created</th>
-          </tr>
-        </thead>
-        <tbody>
-          {reports.map((r) => (
-            <tr key={r.ReportID} style={{ cursor: 'pointer' }} onClick={() => navigate(`/reports/${r.ReportID}`)}>
-              <td className="sticky-col">
-                <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: '0.78rem', fontWeight: 600, color: 'var(--navy)' }}>
-                  {r.AWB}
-                </span>
-              </td>
-              {showProduct && <td><TypePill type={r.ProductType} /></td>}
-              <td style={{ fontWeight: 500, fontSize: '0.86rem' }}>{r.CustomerName}</td>
-              <td><IssueCellContent r={r} /></td>
-              <td><StatusBadge status={r.HandlingStatus} /></td>
-              <td style={{ color: 'var(--muted)', fontSize: '0.8rem' }}>{formatDateTime(r.CreatedAt)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="tablet-cards">
+      {reports.map((r) => (
+        <article key={r.ReportID} className="tablet-card">
+          <div className="tc-top">
+            <span className="tc-awb">{r.AWB}</span>
+            <StatusBadge status={r.HandlingStatus} />
+          </div>
+          <div className="tc-meta">
+            {showProduct && <TypePill type={r.ProductType} />}
+            {showProduct && <span className="tc-sep">·</span>}
+            <span className="tc-customer">{r.CustomerName}</span>
+            <span className="tc-sep">·</span>
+            <span className="tc-date">📅 {formatDateTime(r.CreatedAt)}</span>
+          </div>
+          <div className="tc-issue">
+            {r.IssueFound === 'Yes' && <span className="tc-issue-yes">▲ Issue: {r.IssueCategory || 'Yes'}</span>}
+            {r.IssueFound === 'No' && <span className="tc-issue-no">No issue</span>}
+            {r.IssueFound !== 'Yes' && r.IssueFound !== 'No' && <span className="muted">Issue not recorded</span>}
+          </div>
+          <div className="tc-actions">
+            <button className="btn ghost small" onClick={() => navigate(`/reports/${r.ReportID}`)}>View details</button>
+            <button className="btn ghost small" onClick={() => navigate(`/reports/${r.ReportID}#issue`)}>Edit report</button>
+            <span className="tc-agent"><AgentCell name={agentName(r.AssignedAgent)} wrap /></span>
+          </div>
+        </article>
+      ))}
     </div>
   );
 }
-
 /* ── Mobile card list ── */
 function MobileCards({ reports, showProduct, agentName, navigate }) {
   return (
@@ -183,7 +179,7 @@ export default function ReportTable({ reports, showProduct = false }) {
   return (
     <>
       <div className="report-table-desktop"><DesktopTable {...props} /></div>
-      <div className="report-table-tablet"><TabletTable {...props} /></div>
+      <div className="report-table-tablet"><TabletCards {...props} /></div>
       <div className="report-table-mobile"><MobileCards {...props} /></div>
     </>
   );
