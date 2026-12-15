@@ -18,7 +18,7 @@ export const HEADERS = {
     'AssignedAgent', 'AssignedAt', 'AssignedBy',
     'VideoURL', 'VideoFileID', 'VideoUploadedAt',
     'LastLabelPrintedBy', 'LastLabelPrintedAt', 'LabelPrintCount',
-    'CompletedAt', 'UpdatedAt',
+    'CompletedAt', 'UpdatedAt', 'SerialNumber',
   ],
   StatusHistory: ['ReportID', 'AWB', 'FromStatus', 'ToStatus', 'ChangedBy', 'ChangedAt', 'Notes'],
   Assignments: ['ReportID', 'AgentID', 'AssignedBy', 'AssignedAt'],

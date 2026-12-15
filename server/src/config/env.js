@@ -42,6 +42,10 @@ export const config = {
         customerName: env.ZOHO_CRM_FIELD_CUSTOMER_NAME || '',
         customerPhone: env.ZOHO_CRM_FIELD_CUSTOMER_PHONE || '',
         productName: env.ZOHO_CRM_FIELD_PRODUCT_NAME || '',
+        serialNumber: env.ZOHO_CRM_FIELD_SERIAL_NUMBER || 'Serial_Number',
+        // Where the WorkDrive video links are written back (agent video / warehouse video).
+        video1Link: env.ZOHO_CRM_FIELD_VIDEO_1_LINK || 'Video_1_Link',
+        video2Link: env.ZOHO_CRM_FIELD_VIDEO_2_LINK || 'Video_2_Link',
       },
     },
     workdriveFolderId: env.ZOHO_WORKDRIVE_FOLDER_ID || '',

@@ -6,6 +6,8 @@ import { store } from '../services/store/index.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { toMp4, videoFileName } from '../services/video.js';
 import { uploadFile, createExternalLink } from '../services/zoho/workdrive.js';
+import { saveVideoLink } from '../services/zoho/crm.js';
+import { config } from '../config/env.js';
 import { nowStamp } from '../utils/dates.js';
 
 const MAX_VIDEO_BYTES = 250 * 1024 * 1024;
@@ -25,7 +27,8 @@ const BLOB_ACCESS = process.env.BLOB_ACCESS || 'private';
 //   fileSuffix           -> added to the WorkDrive file name
 //   workdriveFolder()    -> WorkDrive folder id for the upload (default: ZOHO_WORKDRIVE_FOLDER_ID)
 //   persist(report, vid) -> saves { url, fileId, uploadedAt }; its result is sent back
-export function createVideoRoutes({ load, blobFolder, fileSuffix = '', workdriveFolder = () => undefined, persist }) {
+//   crmField             -> 'agent' | 'warehouse': which CRM link field gets this video's link
+export function createVideoRoutes({ load, blobFolder, fileSuffix = '', workdriveFolder = () => undefined, persist, crmField }) {
   const router = Router();
 
   async function saveVideo(report, current, buffer, contentType) {
@@ -38,7 +41,14 @@ export function createVideoRoutes({ load, blobFolder, fileSuffix = '', workdrive
     const url = fileId === current.fileId && current.url
       ? current.url
       : await createExternalLink(fileId, filename);
-    return persist(report, { url: url || '', fileId, uploadedAt: nowStamp() });
+    const saved = await persist(report, { url: url || '', fileId, uploadedAt: nowStamp() });
+
+    // Also put the link on the customer's CRM record. A CRM problem must not lose the video
+    // (it is already in WorkDrive and saved), so it is only logged.
+    if (url && crmField && config.lookupSource === 'zoho') {
+      await saveVideoLink(report.AWB, crmField, url).catch((err) => console.error(`Could not save the video link to CRM (AWB ${report.AWB}):`, err.message));
+    }
+    return saved;
   }
 
   // 1. Direct upload (raw video bytes in the body).
@@ -96,6 +106,7 @@ export function createVideoRoutes({ load, blobFolder, fileSuffix = '', workdrive
 // The agent's inspection video on a report: the assigned agent, the creator or an admin.
 export default createVideoRoutes({
   blobFolder: 'videos',
+  crmField: 'agent',
   async load(req) {
     const report = await store.getReport(req.params.id);
     if (!report) throw new HttpError(404, 'Report not found');

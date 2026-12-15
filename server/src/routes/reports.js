@@ -18,6 +18,7 @@ const createSchema = z.object({
   customerName: z.string().trim().min(1, 'Customer name is required').max(100),
   customerPhone: z.string().trim().regex(/^\+?[0-9 -]{7,15}$/, 'Enter a valid phone number').or(z.literal('')),
   productName: z.string().trim().min(1, 'Product name is required').max(100),
+  serialNumber: z.string().trim().max(100).optional().default(''),
   detailsSource: z.enum(['crm', 'manual']).default('manual'),
   allowDuplicate: z.boolean().optional().default(false),
 });
@@ -155,6 +156,7 @@ router.post('/', staffOnly, asyncHandler(async (req, res) => {
     CustomerName: input.customerName,
     CustomerPhone: input.customerPhone,
     ProductName: input.productName,
+    SerialNumber: input.serialNumber,
     DetailsSource: input.detailsSource,
     HandlingStatus: DEFAULT_STATUS,
     // ASSUMPTION: the agent who creates a report owns it until an admin reassigns it (Step 7).

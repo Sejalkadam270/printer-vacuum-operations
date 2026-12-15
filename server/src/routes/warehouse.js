@@ -118,6 +118,7 @@ router.put('/:id/check', asyncHandler(async (req, res) => {
 router.use(createVideoRoutes({
   blobFolder: 'warehouse-videos',
   fileSuffix: '_Warehouse',
+  crmField: 'warehouse',
   // Saved in the warehouse folder (Webapp_warehouse_issue_video), not the agents' folder.
   workdriveFolder: () => config.zoho.workdriveWarehouseFolderId,
   async load(req) {

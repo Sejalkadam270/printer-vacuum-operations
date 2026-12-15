@@ -40,6 +40,7 @@ export const api = {
   agents: () => request('GET', '/meta/agents'),
   dashboard: () => request('GET', '/dashboard/summary'),
   lookupAwb: (awb) => request('GET', `/lookup/awb/${encodeURIComponent(awb)}`),
+  addCrmCustomer: (data) => request('POST', '/lookup/customer', data),
   listReports: (params = {}) => request('GET', `/reports?${new URLSearchParams(params)}`),
   getReport: (id) => request('GET', `/reports/${encodeURIComponent(id)}`),
   createReport: (data) => request('POST', '/reports', data),

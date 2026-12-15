@@ -163,6 +163,7 @@ export default function ReportDetail() {
             <dt>AWB</dt><dd>{report.AWB}</dd>
             <dt>Customer</dt><dd>{report.CustomerName}</dd>
             <dt>Customer number</dt><dd>{report.CustomerPhone || '—'}</dd>
+            <dt>Serial number</dt><dd>{report.SerialNumber || '—'}</dd>
             <dt>Product</dt><dd>{report.ProductName}</dd>
             <dt>Details from</dt><dd>{report.DetailsSource === 'crm' ? 'Zoho CRM' : 'Manual entry'}</dd>
             <dt>Created</dt><dd>{formatDateTime(report.CreatedAt)} by {agentName(report.CreatedBy)}</dd>

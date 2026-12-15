@@ -121,6 +121,7 @@ export default function WarehouseCheck() {
             <dt>Product</dt><dd>{report.ProductName} <span className="muted small">({PRODUCT_LABELS[report.ProductType]})</span></dd>
             <dt>Customer</dt><dd>{report.CustomerName}</dd>
             <dt>Customer number</dt><dd>{report.CustomerPhone || '—'}</dd>
+            <dt>Serial number</dt><dd>{report.SerialNumber || '—'}</dd>
             <dt>AWB</dt><dd>{report.AWB}</dd>
             <dt>Agent</dt><dd>{agentName(report.AssignedAgent || report.CreatedBy)}</dd>
             <dt>Sent to warehouse</dt><dd>{sent ? `${formatDateTime(sent.ChangedAt)} by ${agentName(sent.ChangedBy)}` : '—'}</dd>

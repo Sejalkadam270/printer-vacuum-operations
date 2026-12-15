@@ -9,7 +9,7 @@ import StatusBadge from '../components/StatusBadge.jsx';
 import { PRODUCT_LABELS, formatDateTime } from '../utils/format.js';
 import { matchModel, sectionOf } from '../utils/products.js';
 
-const EMPTY = { customerName: '', customerPhone: '', productName: '' };
+const EMPTY = { customerName: '', customerPhone: '', productName: '', serialNumber: '' };
 
 export default function NewReport() {
   const { type } = useParams();
@@ -49,6 +49,7 @@ export default function NewReport() {
         customerName: res.details.customerName || '',
         customerPhone: res.details.customerPhone || '',
         productName,
+        serialNumber: res.details.serialNumber || '',
       } : { ...EMPTY, productName });
     } catch (err) {
       setError(err.message);
@@ -56,6 +57,47 @@ export default function NewReport() {
       setBusy(false);
     }
   }, [appConfig, type]);
+
+  // "Add customer to CRM": for a customer that isn't in the CRM yet.
+  const [addOpen, setAddOpen] = useState(false);
+  const [crmForm, setCrmForm] = useState({ awb: '', customerName: '', customerPhone: '', serialNumber: '', productName: '' });
+  const [crmBusy, setCrmBusy] = useState(false);
+  const [crmError, setCrmError] = useState('');
+  const [crmFields, setCrmFields] = useState({});
+  const setCrm = (k) => (e) => setCrmForm((f) => ({ ...f, [k]: e.target.value }));
+
+  const toggleAdd = () => {
+    setAddOpen((o) => !o);
+    setCrmError('');
+    setCrmForm((f) => ({ ...f, awb: f.awb || awb }));
+  };
+
+  const addToCrm = async (e) => {
+    e.preventDefault();
+    setCrmBusy(true);
+    setCrmError('');
+    setCrmFields({});
+    try {
+      const res = await api.addCrmCustomer(crmForm);
+      // Use the saved details straight away (the CRM search can take a moment to show a new record).
+      setAwb(res.awb);
+      setLookup({ awb: res.awb, details: res.details, existingReports: [] });
+      setForm({
+        customerName: res.details.customerName || '',
+        customerPhone: res.details.customerPhone || '',
+        productName: matchModel(appConfig?.productModels, type, res.details.productName) || '',
+        serialNumber: res.details.serialNumber || '',
+      });
+      setError('');
+      setAddOpen(false);
+      setCrmForm({ awb: '', customerName: '', customerPhone: '', serialNumber: '', productName: '' });
+    } catch (err) {
+      setCrmFields(err.body?.fields || {});
+      setCrmError(err instanceof ApiError && err.status === 409 ? `${err.message}. Search for it above instead.` : err.message);
+    } finally {
+      setCrmBusy(false);
+    }
+  };
 
   const onDetected = useCallback((text) => {
     setCamera(false);
@@ -122,6 +164,43 @@ export default function NewReport() {
         )}
       </section>
 
+      <section className="card">
+        <div className="unfinished-head">
+          <div>
+            <h2>Customer not in the CRM?</h2>
+            <p className="muted small">Add the customer to the CRM first, then create the report.</p>
+          </div>
+          <button type="button" className="btn ghost small" aria-expanded={addOpen} onClick={toggleAdd}>
+            {addOpen ? 'Hide' : 'Add customer'}
+          </button>
+        </div>
+        {addOpen && (
+          <form onSubmit={addToCrm}>
+            <div className="grid-2">
+              <label>AWB number *<input value={crmForm.awb} onChange={(e) => setCrmForm((f) => ({ ...f, awb: e.target.value.toUpperCase() }))} />
+                {crmFields.awb && <span className="field-error">{crmFields.awb}</span>}</label>
+              <label>Customer name *<input value={crmForm.customerName} onChange={setCrm('customerName')} />
+                {crmFields.customerName && <span className="field-error">{crmFields.customerName}</span>}</label>
+              <label>Customer number (DT Number)<input value={crmForm.customerPhone} onChange={setCrm('customerPhone')} inputMode="tel" />
+                {crmFields.customerPhone && <span className="field-error">{crmFields.customerPhone}</span>}</label>
+              <label>Serial number<input value={crmForm.serialNumber} onChange={setCrm('serialNumber')} /></label>
+              <label>Product *
+                <select value={crmForm.productName} onChange={setCrm('productName')}>
+                  <option value="">Select…</option>
+                  {(appConfig?.productModels?.[type] || []).map((m) => <option key={m}>{m}</option>)}
+                </select>
+                {crmFields.productName && <span className="field-error">{crmFields.productName}</span>}</label>
+            </div>
+            {crmError && <div className="alert error">{crmError}</div>}
+            <div className="actions">
+              <button className="btn primary" disabled={crmBusy || !crmForm.awb.trim() || !crmForm.customerName.trim() || !crmForm.productName}>
+                {crmBusy ? 'Saving to CRM…' : 'Save to CRM'}
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+
       {error && (
         <div className={`alert ${duplicateId ? 'warn' : 'error'}`}>
           {duplicateId
@@ -181,6 +260,7 @@ export default function NewReport() {
               {fieldErrors.customerName && <span className="field-error">{fieldErrors.customerName}</span>}</label>
             <label>Customer number (DT Number)<input value={form.customerPhone} onChange={set('customerPhone')} inputMode="tel" />
               {fieldErrors.customerPhone && <span className="field-error">{fieldErrors.customerPhone}</span>}</label>
+            <label>Serial number<input value={form.serialNumber} onChange={set('serialNumber')} /></label>
             <label>Product *
               <select value={form.productName} onChange={set('productName')}>
                 <option value="">Select…</option>

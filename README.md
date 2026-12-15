@@ -37,7 +37,7 @@ Not yet built: admin assignment, video recording + WorkDrive upload, labels, age
 1. In `server/.env` fill `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_WORKDRIVE_FOLDER_ID`, `ZOHO_SHEET_RESOURCE_ID`.
 2. In api-console.zoho.in → Self Client → Generate Code, with scopes:
    ```
-   ZohoCRM.modules.READ,ZohoCRM.settings.modules.READ,ZohoCRM.settings.fields.READ,WorkDrive.files.ALL,WorkDrive.workspace.READ,WorkDrive.team.READ,WorkDrive.links.ALL,ZohoSheet.dataAPI.READ,ZohoSheet.dataAPI.UPDATE
+   ZohoCRM.modules.READ,ZohoCRM.modules.UPDATE,ZohoCRM.settings.modules.READ,ZohoCRM.settings.fields.READ,WorkDrive.files.ALL,WorkDrive.workspace.READ,WorkDrive.team.READ,WorkDrive.links.ALL,ZohoSheet.dataAPI.READ,ZohoSheet.dataAPI.UPDATE
    ```
    Paste the code into `server/.env` as `ZOHO_GRANT_CODE=` and within 10 minutes run:
    ```
