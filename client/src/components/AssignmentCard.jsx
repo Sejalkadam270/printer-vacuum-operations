@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
 
 // Step 7: admin assigns the report to an agent; everyone sees who is responsible.
-export default function AssignmentCard({ report, assignments, onChanged }) {
+export default function AssignmentCard({ report, assignments, onChanged, children }) {
   const { user, agentName, activeAgents } = useAuth();
   const [agentId, setAgentId] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,6 +56,8 @@ export default function AssignmentCard({ report, assignments, onChanged }) {
         <p className="muted small">Admin Account</p>
       )}
       {error && <div className="alert error">{error}</div>}
+
+      {children}
 
       {assignments.length > 0 && (
         <>

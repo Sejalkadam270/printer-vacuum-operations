@@ -160,8 +160,9 @@ export default function WarehouseCheck() {
             report={report}
             apiBase={`/api/warehouse/${encodeURIComponent(report.ReportID)}`}
             blobFolder="warehouse-videos"
-            videoURL={check?.VideoURL}
-            videoUploadedAt={check?.VideoUploadedAt}
+            // '' (not undefined), otherwise VideoCard falls back to the agent's video.
+            videoURL={check?.VideoURL || ''}
+            videoUploadedAt={check?.VideoUploadedAt || ''}
             title="Warehouse video (up to 90 seconds)"
             onUploaded={setCheck}
           />

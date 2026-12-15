@@ -17,60 +17,6 @@ function Stat({ label, value, tone, to }) {
   );
 }
 
-/* ── Inline stat chip (inside product card) ── */
-function Chip({ value, label, dot }) {
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.82rem', color: 'var(--muted)' }}>
-      {dot && (
-        <span style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 22, height: 22, borderRadius: 6,
-          background: dot === 'red' ? 'var(--error-bg)' : dot === 'blue' ? 'var(--periwinkle-bg)' : 'var(--bg)',
-          color: dot === 'red' ? 'var(--error)' : dot === 'blue' ? 'var(--navy)' : 'var(--muted)',
-          fontWeight: 700, fontSize: '0.78rem',
-        }}>{value}</span>
-      )}
-      {!dot && (
-        <span style={{
-          display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-          width: 22, height: 22, borderRadius: 6,
-          background: 'var(--bg)', color: 'var(--text)',
-          fontWeight: 700, fontSize: '0.78rem',
-        }}>{value}</span>
-      )}
-      <span>{label}</span>
-    </span>
-  );
-}
-
-/* ── Large status badge pill ── */
-function StatusPill({ color, dot, label, count, to }) {
-  const colors = {
-    green:  { bg: '#E8F7EF', text: '#2E7D52', dot: '#2E7D52' },
-    amber:  { bg: '#FEF4E0', text: '#B07012', dot: '#D4860E' },
-    blue:   { bg: '#EBF0FB', text: '#5872B8', dot: '#8FA6E0' },
-  };
-  const c = colors[color] || colors.blue;
-  return (
-    <Link
-      to={to}
-      style={{
-        display: 'inline-flex', alignItems: 'center', gap: '0.45rem',
-        padding: '0.42rem 0.9rem',
-        borderRadius: 999, background: c.bg,
-        textDecoration: 'none', flexShrink: 0,
-        transition: 'filter .15s',
-      }}
-      onMouseEnter={e => e.currentTarget.style.filter = 'brightness(.93)'}
-      onMouseLeave={e => e.currentTarget.style.filter = ''}
-    >
-      <span style={{ width: 8, height: 8, borderRadius: '50%', background: c.dot, flexShrink: 0 }} />
-      <span style={{ color: c.text, fontWeight: 600, fontSize: '0.85rem' }}>{label}</span>
-      <span style={{ color: c.text, fontWeight: 700, fontSize: '0.9rem' }}>{count}</span>
-    </Link>
-  );
-}
-
 /* ── Category bars ── */
 function CategoryBars({ categories, filters }) {
   const entries = Object.entries(categories).sort((a, b) => b[1] - a[1]);
@@ -172,80 +118,34 @@ function ProductCard({ type, summary }) {
   const label   = PRODUCT_LABELS[type];
 
   return (
-    <div className="card product-card" style={{ padding: 0, overflow: 'hidden' }}>
-
-      {/* ── Header ── */}
-      <div style={{ padding: '1.35rem 1.35rem 1rem' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: '1rem' }}>
-          <ProductImage type={type} model={model} size={72} />
-
-          <div style={{ flex: 1, minWidth: 0 }}>
-            {/* Title row */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
-              <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 700 }}>{label}</h2>
-              <ThreeDotMenu type={type} />
-            </div>
-
-            {/* Stat chips + model badge */}
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem', marginTop: '0.45rem' }}>
-              <Chip value={s.today}       label="Today"      />
-              <Chip value={s.total}       label="Total"      dot="blue" />
-              <Chip value={s.issuesFound} label="With Issues" dot="red" />
-
-              {/* Spacer then model badge/selector */}
-              <div style={{ marginLeft: 'auto' }}>
-                {models.length > 1 ? (
-                  <select
-                    value={model}
-                    onChange={e => setModel(e.target.value)}
-                    style={{
-                      border: '1.5px solid var(--line)', borderRadius: 999,
-                      padding: '0.25rem 0.75rem', fontSize: '0.8rem',
-                      fontWeight: 600, background: 'var(--card)', color: 'var(--text)',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    <option value="">All {label}</option>
-                    {models.map(m => <option key={m} value={m}>{m}</option>)}
-                  </select>
-                ) : models.length === 1 ? (
-                  <span style={{
-                    border: '1.5px solid var(--line)', borderRadius: 999,
-                    padding: '0.25rem 0.8rem', fontSize: '0.8rem', fontWeight: 600,
-                    color: 'var(--text)', background: 'var(--card)',
-                  }}>{models[0]}</span>
-                ) : null}
-              </div>
-            </div>
-          </div>
+    <div className="card product-card">
+      <div className="product-head">
+        <ProductImage type={type} model={model} size={64} />
+        <div className="product-head-text">
+          <h2>{label}</h2>
+          <p className="product-counts">
+            <Link to={reportsLink(base)}>{s.total} total</Link> ·{' '}
+            <Link to={reportsLink({ ...base, today: '1' })}>{s.today} today</Link>
+          </p>
         </div>
+        <ThreeDotMenu type={type} />
       </div>
 
-      {/* ── Divider ── */}
-      <div style={{ height: 1, background: 'var(--line)', margin: '0 1.35rem' }} />
+      {models.length > 1 && (
+        <select className="model-select" value={model} onChange={(e) => setModel(e.target.value)} aria-label="Product model">
+          <option value="">All {label}</option>
+          {models.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+      )}
 
-      {/* ── Body ── */}
-      <div style={{ padding: '1rem 1.35rem 1.35rem' }}>
+      <div className="mini-stats">
+        <Link className="badge warn" to={reportsLink({ ...base, status: 'Unattended' })}>Unattended {s.byStatus.Unattended}</Link>
+        <Link className="badge ok" to={reportsLink({ ...base, status: 'Attended' })}>Attended {s.byStatus.Attended}</Link>
+        <Link className="badge info" to={reportsLink({ ...base, status: 'Sent to Warehouse' })}>Warehouse {s.byStatus['Sent to Warehouse']}</Link>
+        <Link className="badge error" to={reportsLink({ ...base, issue: 'yes' })}>With issues {s.issuesFound}</Link>
+      </div>
 
-        {/* Model name label */}
-        {model && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem' }}>
-            <span style={{ fontWeight: 700, fontSize: '1rem' }}>{model}</span>
-            <span style={{
-              background: 'var(--bg)', color: 'var(--muted)',
-              borderRadius: 999, padding: '0.15rem 0.6rem',
-              fontSize: '0.75rem', fontWeight: 600,
-            }}>Model</span>
-          </div>
-        )}
-
-        {/* Status pills */}
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '1.1rem' }}>
-          <StatusPill color="green" label="Attended"   count={s.byStatus.Attended}             to={reportsLink({ ...base, status: 'Attended' })} />
-          <StatusPill color="amber" label="Unattended" count={s.byStatus.Unattended}           to={reportsLink({ ...base, status: 'Unattended' })} />
-          <StatusPill color="blue"  label="Warehouse"  count={s.byStatus['Sent to Warehouse']} to={reportsLink({ ...base, status: 'Sent to Warehouse' })} />
-        </div>
-
+      <div className="product-issues">
         {/* Issues by category */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.6rem' }}>
           <span style={{ fontSize: '0.95rem' }}>⚠️</span>

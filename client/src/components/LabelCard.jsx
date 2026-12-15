@@ -30,7 +30,8 @@ function printHtml(html) {
 export default function LabelCard({ report, labelPrints, onPrinted }) {
   const { agentName } = useAuth();
   const [previews, setPreviews] = useState({});
-  const [busy, setBusy] = useState('');
+  const [size, setSize] = useState(Object.keys(SIZES)[0]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -42,8 +43,10 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
     return () => { alive = false; };
   }, [report.AWB, report.CustomerName, report.ProductName]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const print = async (size) => {
-    setBusy(size);
+  const { w, h, title } = SIZES[size];
+
+  const print = async () => {
+    setBusy(true);
     setError('');
     setMessage('');
     try {
@@ -54,32 +57,34 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
       setError(`Label will print, but it could not be recorded: ${err.message}`);
     } finally {
       printHtml(previews[size] || (await buildLabelHtml(report, size)));
-      setBusy('');
+      setBusy(false);
     }
   };
 
   return (
     <section className="card">
       <h2>Labels</h2>
+      <div className="label-controls">
+        <label>
+          Label size
+          <select value={size} disabled={busy} onChange={(e) => { setSize(e.target.value); setMessage(''); setError(''); }}>
+            {Object.entries(SIZES).map(([s, { title: t }]) => <option key={s} value={s}>{t}</option>)}
+          </select>
+        </label>
+        <button className="btn primary" disabled={!previews[size] || busy} onClick={print}>
+          {busy ? 'Opening…' : 'Print label'}
+        </button>
+      </div>
       <div className="label-previews">
-        {Object.entries(SIZES).map(([size, { w, h, title }]) => (
-          <div key={size} className="label-preview">
-            {/* The frame is the real label size, enlarged on screen; the box around it reserves
-                the enlarged size so previews never overlap. */}
-            <div className="label-frame" style={{ width: `${w * PREVIEW_SCALE}mm`, height: `${h * PREVIEW_SCALE}mm` }}>
-              <iframe
-                title={`Label ${title}`}
-                srcDoc={previews[size] || ''}
-                style={{ width: `${w}mm`, height: `${h}mm`, transform: `scale(${PREVIEW_SCALE})` }}
-                tabIndex={-1}
-              />
-            </div>
-            <span className="muted small">{title}</span>
-            <button className="btn primary small" disabled={!previews[size] || !!busy} onClick={() => print(size)}>
-              {busy === size ? 'Opening…' : `Print ${title}`}
-            </button>
-          </div>
-        ))}
+        {/* The frame is the real label size, enlarged on screen; the box around it reserves the enlarged size. */}
+        <div className="label-frame" style={{ width: `${w * PREVIEW_SCALE}mm`, height: `${h * PREVIEW_SCALE}mm` }}>
+          <iframe
+            title={`Label ${title}`}
+            srcDoc={previews[size] || ''}
+            style={{ width: `${w}mm`, height: `${h}mm`, transform: `scale(${PREVIEW_SCALE})` }}
+            tabIndex={-1}
+          />
+        </div>
       </div>
       <p className="muted small">
         In the print window choose your label printer, set margins to <strong>None</strong> and scale to <strong>100%</strong>.

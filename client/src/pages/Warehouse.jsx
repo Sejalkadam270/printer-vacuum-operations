@@ -17,10 +17,26 @@ const todayYmd = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
+// The lists on this page. The number cards, product badges and tabs all use these, so a
+// number always matches the list it opens.
+const VIEWS = {
+  pending: { label: 'Waiting for check', empty: 'Nothing waiting for a check.', match: (i) => !i.checked },
+  receivedToday: { label: 'Received today', empty: 'Nothing received today.', match: (i) => i.sentAt.slice(0, 10) === todayYmd() },
+  checkedToday: { label: 'Checked today', empty: 'Nothing checked today.', match: (i) => i.checkedAt.slice(0, 10) === todayYmd() },
+  valid: { label: 'Issue valid', empty: 'No valid issues yet.', match: (i) => i.issueValid === 'Yes' },
+  notValid: { label: 'Issue not valid', empty: 'No issues marked not valid.', match: (i) => i.issueValid === 'No' },
+  all: { label: 'All', empty: 'Nothing at the warehouse.', match: () => true },
+};
+
 export function VerdictBadge({ issueValid }) {
   if (issueValid === 'Yes') return <span className="badge ok">Issue valid</span>;
   if (issueValid === 'No') return <span className="badge error">Issue not valid</span>;
   return <span className="badge warn">Waiting for check</span>;
+}
+
+function VideoLink({ url }) {
+  if (!url) return <span className="muted">—</span>;
+  return <a href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Watch</a>;
 }
 
 function Stat({ label, value, tone, onClick }) {
@@ -114,21 +130,17 @@ export function ScanAwb({ awbPattern, productType, title = 'Scan AWB' }) {
 }
 
 function Dashboard({ items, onShow }) {
-  const today = todayYmd();
-  const waiting = items.filter((i) => !i.checked);
-  const valid = items.filter((i) => i.issueValid === 'Yes');
-  const notValid = items.filter((i) => i.issueValid === 'No');
-  const receivedToday = items.filter((i) => i.sentAt.slice(0, 10) === today);
-  const checkedToday = items.filter((i) => i.checkedAt.slice(0, 10) === today);
+  const count = (view, rows = items) => rows.filter(VIEWS[view].match).length;
+  const stat = (view, tone) => <Stat label={VIEWS[view].label} value={count(view)} tone={tone} onClick={() => onShow(view)} />;
 
   return (
     <>
       <section className="stats">
-        <Stat label="Waiting for check" value={waiting.length} tone="warn" onClick={() => onShow('pending')} />
-        <Stat label="Received today" value={receivedToday.length} />
-        <Stat label="Checked today" value={checkedToday.length} />
-        <Stat label="Issue valid" value={valid.length} tone="ok" onClick={() => onShow('checked')} />
-        <Stat label="Issue not valid" value={notValid.length} tone="info" onClick={() => onShow('checked')} />
+        {stat('pending', 'warn')}
+        {stat('receivedToday')}
+        {stat('checkedToday')}
+        {stat('valid', 'ok')}
+        {stat('notValid', 'info')}
       </section>
 
       <section className="product-grid">
@@ -144,13 +156,13 @@ function Dashboard({ items, onShow }) {
                 <ProductImage type={type} size={64} />
                 <div>
                   <h2>{label}</h2>
-                  <p className="muted small">{rows.length} at warehouse · {rows.filter((r) => r.sentAt.slice(0, 10) === today).length} today</p>
+                  <p className="muted small">{rows.length} at warehouse · {count('receivedToday', rows)} today</p>
                 </div>
               </div>
               <div className="mini-stats">
-                <button className="badge warn badge-btn" onClick={() => onShow('pending', type)}>Waiting {rows.filter((r) => !r.checked).length}</button>
-                <button className="badge ok badge-btn" onClick={() => onShow('checked', type)}>Valid {rows.filter((r) => r.issueValid === 'Yes').length}</button>
-                <button className="badge error badge-btn" onClick={() => onShow('checked', type)}>Not valid {rows.filter((r) => r.issueValid === 'No').length}</button>
+                <button className="badge warn badge-btn" onClick={() => onShow('pending', type)}>Waiting {count('pending', rows)}</button>
+                <button className="badge ok badge-btn" onClick={() => onShow('valid', type)}>Valid {count('valid', rows)}</button>
+                <button className="badge error badge-btn" onClick={() => onShow('notValid', type)}>Not valid {count('notValid', rows)}</button>
               </div>
               <h3>Agents' issues</h3>
               {entries.length === 0 ? (
@@ -183,7 +195,7 @@ export default function Warehouse() {
   const navigate = useNavigate();
   const [items, setItems] = useState(null);
   const [error, setError] = useState('');
-  const [view, setView] = useState('pending'); // pending | checked | all
+  const [view, setView] = useState('pending'); // a key of VIEWS
   const [type, setType] = useState('');
   const [search, setSearch] = useState('');
 
@@ -194,16 +206,15 @@ export default function Warehouse() {
   if (!['warehouse', 'admin'].includes(user.role)) return <Navigate to="/" replace />;
 
   const ofType = (items || []).filter((i) => !type || i.productType === type);
-  const pending = ofType.filter((i) => !i.checked);
-  const checked = ofType.filter((i) => i.checked);
   const q = search.trim().toLowerCase();
-  const shown = (view === 'pending' ? pending : view === 'checked' ? checked : ofType).filter(
+  const shown = ofType.filter(VIEWS[view].match).filter(
     (i) => !q || [i.awb, i.customer, i.productName].some((v) => String(v).toLowerCase().includes(q))
   );
   // Used by the dashboard: show a list (and optionally one product) and scroll to it.
   const show = (v, t = '') => {
     setView(v);
     setType(t);
+    setSearch('');
     document.getElementById('warehouse-list')?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -218,15 +229,11 @@ export default function Warehouse() {
       {items && <Dashboard items={items} onShow={show} />}
 
       <div className="tabs" id="warehouse-list">
-        <button className={`tab ${view === 'pending' ? 'active' : ''}`} onClick={() => setView('pending')}>
-          Waiting for check ({pending.length})
-        </button>
-        <button className={`tab ${view === 'checked' ? 'active' : ''}`} onClick={() => setView('checked')}>
-          Checked ({checked.length})
-        </button>
-        <button className={`tab ${view === 'all' ? 'active' : ''}`} onClick={() => setView('all')}>
-          All ({ofType.length})
-        </button>
+        {Object.entries(VIEWS).map(([key, { label, match }]) => (
+          <button key={key} className={`tab ${view === key ? 'active' : ''}`} onClick={() => setView(key)}>
+            {label} ({ofType.filter(match).length})
+          </button>
+        ))}
       </div>
 
       <div className="filters">
@@ -238,14 +245,14 @@ export default function Warehouse() {
       </div>
 
       {items && shown.length === 0 && (
-        <p className="muted">{view === 'pending' ? 'Nothing waiting for a check.' : view === 'checked' ? 'No checked products yet.' : 'Nothing at the warehouse.'}</p>
+        <p className="muted">{q ? 'No products match your search.' : VIEWS[view].empty}</p>
       )}
       {shown.length > 0 && (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Sent</th><th>AWB</th><th>Product</th><th>Customer</th><th>Agent's issue</th><th>Agent</th><th>Video</th><th>Result</th>
+                <th>Sent</th><th>AWB</th><th>Product</th><th>Customer</th><th>Agent's issue</th><th>Agent</th><th>Agent video</th><th>Warehouse video</th><th>Result</th>
               </tr>
             </thead>
             <tbody>
@@ -257,7 +264,10 @@ export default function Warehouse() {
                   <td>{i.customer}</td>
                   <td>{i.issueFound === 'Yes' ? i.category : i.issueFound === 'No' ? <span className="muted">No issue</span> : '—'}</td>
                   <td>{i.agent}</td>
-                  <td>{i.videoURL ? <a href={i.videoURL} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>Watch</a> : <span className="muted">—</span>}</td>
+                  <td><VideoLink url={i.videoURL} /></td>
+                  <td>{i.warehouseVideoURL
+                    ? <VideoLink url={i.warehouseVideoURL} />
+                    : <Link to={`/warehouse/${i.id}`} onClick={(e) => e.stopPropagation()}>Record</Link>}</td>
                   <td>
                     <VerdictBadge issueValid={i.issueValid} />
                     {i.checked && <div className="muted small">{i.checkedBy} · {formatDateTime(i.checkedAt)}</div>}

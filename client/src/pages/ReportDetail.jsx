@@ -178,10 +178,6 @@ export default function ReportDetail() {
               {warehouseMissing.includes('Issue report') && ' (Issue found, plus category and description if Yes)'}.
             </p>
           )}
-          <label>
-            Inspection notes (saved with the next status change)
-            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
-          </label>
           <h3>Status history</h3>
           <ol className="timeline">
             {history.map((h, i) => (
@@ -230,7 +226,12 @@ export default function ReportDetail() {
       />
 
       <div className="detail-grid">
-        <AssignmentCard report={report} assignments={data.assignments || []} onChanged={load} />
+        <AssignmentCard report={report} assignments={data.assignments || []} onChanged={load}>
+          <label className="assignment-notes">
+            Inspection notes (saved with the next status change)
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional" />
+          </label>
+        </AssignmentCard>
         <VideoCard report={report} onUploaded={(updated) => setData((d) => ({ ...d, report: updated }))} />
       </div>
 

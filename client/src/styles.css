@@ -203,6 +203,12 @@ a  { color: var(--primary); }
 .product-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.25rem; }
 .product-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.75rem; }
 .product-head h2 { margin: 0; }
+.product-counts { margin: 0; font-size: 0.875rem; color: var(--muted); }
+.product-counts a { color: inherit; text-decoration: none; }
+.product-counts a:hover { text-decoration: underline; }
+.product-head-text { flex: 1; min-width: 0; }
+.product-head-text h2 { margin-bottom: 0.3rem; }
+.product-issues { margin-top: 1.1rem; }
 .product-pick { text-align: center; }
 .product-pick .actions { justify-content: center; }
 .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; }
@@ -408,7 +414,9 @@ video.mirror { transform: scaleX(-1); }
 
 /* ── Labels ── */
 .label-previews { display: flex; gap: 1.5rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: 0.75rem; }
-.label-preview { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; }
+.assignment-notes { margin-top: 1rem; }
+.label-controls {display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.label-controls label { margin: 0; min-width: 180px; }
 .label-frame { position: relative; overflow: hidden; border: 1px dashed var(--muted); background: #fff; box-sizing: content-box; }
 .label-frame iframe { position: absolute; left: 0; top: 0; border: 0; transform-origin: top left; pointer-events: none; }
 

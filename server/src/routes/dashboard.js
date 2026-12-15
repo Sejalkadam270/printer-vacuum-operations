@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { store } from '../services/store/index.js';
-import { accounts } from '../services/accounts/index.js';
+import { listPeople } from '../services/accounts/index.js';
 import { z } from 'zod';
 import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, matchModel, missingSteps } from '../config/constants.js';
 import { asyncHandler } from '../middleware/errors.js';
@@ -55,7 +55,7 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
     return d && (!from || d >= from) && (!to || d <= to);
   };
   const today = todayKey();
-  const [reports, users, prints] = await Promise.all([store.listReports(), accounts.list(), store.listLabelPrints()]);
+  const [reports, users, prints] = await Promise.all([store.listReports(), listPeople(), store.listLabelPrints()]);
 
   const agents = new Map();
   const blank = (id, name, active = true) => ({

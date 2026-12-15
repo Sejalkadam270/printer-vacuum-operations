@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { store } from '../services/store/index.js';
-import { accounts } from '../services/accounts/index.js';
+import { listPeople } from '../services/accounts/index.js';
 import { AWB_PATTERN, ISSUE_CATEGORIES, WAREHOUSE_STATUS } from '../config/constants.js';
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { nowStamp } from '../utils/dates.js';
@@ -31,7 +31,7 @@ function sentAtOf(report, history) {
 // GET /api/warehouse/queue -> every report currently Sent to Warehouse, with its check (if any).
 router.get('/queue', asyncHandler(async (req, res) => {
   const [reports, checks, users, history] = await Promise.all([
-    store.listReports(), store.listWarehouseChecks(), accounts.list(), store.listStatusHistory(),
+    store.listReports(), store.listWarehouseChecks(), listPeople(), store.listStatusHistory(),
   ]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   const byReport = new Map(checks.map((c) => [c.ReportID, c]));
@@ -56,7 +56,7 @@ router.get('/queue', asyncHandler(async (req, res) => {
         issueValid: check?.IssueValid || '',
         actualCategory: check?.ActualCategory || '',
         customIssue: check?.CustomIssue || '',
-        warehouseVideo: !!check?.VideoURL,
+        warehouseVideoURL: check?.VideoURL || '',
         checkedBy: check?.CheckedBy ? names.get(check.CheckedBy) || check.CheckedBy : '',
         checkedAt: check?.CheckedAt || '',
       };

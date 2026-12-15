@@ -14,7 +14,22 @@ if (!supabaseConfigured && process.env.NODE_ENV === 'production') {
   console.warn('SUPABASE_URL / SUPABASE_SECRET_KEY are not set: logins use the old Users tab and sign up is off.');
 }
 
-export const isActive = (a) => a?.status === 'active';
+// Everyone who may appear on a report: current logins plus, as inactive, people who exist only in
+// the old Users tab. For showing names; the tab may be removed one day, so failing to read it is fine.
+export async function listPeople() {
+  if (!supabaseConfigured) return accounts.list();
+  const [current, old] = await Promise.all([
+    accounts.list(),
+    storeAccounts.list().catch((err) => {
+      console.warn('Could not read old user names:', err.message);
+      return [];
+    }),
+  ]);
+  const known = new Set(current.map((a) => a.id));
+  return [...current, ...old.filter((a) => !known.has(a.id)).map((a) => ({ ...a, status: 'inactive' }))];
+}
+
+export const isActive =(a) => a?.status === 'active';
 
 export const usernameSchema = z.string().trim()
   .min(3, 'Username: at least 3 characters')

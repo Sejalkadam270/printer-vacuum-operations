@@ -1,0 +1,275 @@
+================================================================
+   SEZNIK SERVICE OPS — USER GUIDE
+   Printer & Vacuum Cleaner Operations Management System
+================================================================
+
+
+----------------------------------------------------------------
+WHAT IS THIS APP?
+----------------------------------------------------------------
+This app helps your team manage service reports for Printers and
+Vacuum Cleaners. Agents create reports when they receive a product
+from a customer, fill in issue details, record a video, and either
+fix it (Attended) or send it to the Warehouse.
+
+
+----------------------------------------------------------------
+USER ROLES
+----------------------------------------------------------------
+There are 3 types of users:
+
+1. ADMIN
+   - Full access to everything
+   - Approves new user signups
+   - Creates users, resets passwords, changes roles
+   - Views all reports and agent performance
+
+2. AGENT
+   - Creates and manages service reports
+   - Records issues and videos
+   - Changes report status (Attended / Sent to Warehouse)
+
+3. WAREHOUSE
+   - Receives products sent by agents
+   - Does a warehouse check (video + verdict)
+   - Cannot access Dashboard or Reports list
+
+
+----------------------------------------------------------------
+HOW TO GET ACCESS (SIGN UP FLOW)
+----------------------------------------------------------------
+
+Step 1: Go to the app login page
+Step 2: Click "Create account"
+Step 3: Fill in your Name, Username, Password
+Step 4: Submit → your account will show as PENDING
+Step 5: Wait for Admin to approve your account
+Step 6: Admin picks your role (Agent or Warehouse) and approves
+Step 7: You can now log in normally
+
+
+----------------------------------------------------------------
+LOGIN
+----------------------------------------------------------------
+- Enter your Username and Password
+- Click Log In
+- If your account is Pending → you will see a message to wait
+- If your account is Inactive/Rejected → contact your admin
+
+FORGOT PASSWORD:
+- Click "Forgot password?" on login page
+- Enter your username → Admin gets notified
+- Admin will give you a temporary password
+- Log in with the temp password → you will be forced to set a
+  new password before you can use the app
+
+
+----------------------------------------------------------------
+DASHBOARD (Admin & Agent only)
+----------------------------------------------------------------
+After login, you land on the Dashboard.
+
+You will see:
+- 5 stat cards at the top:
+    Today's reports | Total reports | Attended | Unattended |
+    Sent to Warehouse
+
+- Two product cards: Printers and Vacuum Cleaners
+  Each card shows:
+    - Today's count, Total count, Issues found count
+    - Status breakdown (Attended / Unattended / Warehouse)
+    - Issues by Category (bar chart)
+    - Buttons: "View history" and "New report"
+
+- You can click on any number to filter the Reports list
+
+
+----------------------------------------------------------------
+CREATING A REPORT (Agent / Admin)
+----------------------------------------------------------------
+
+PATH: Products → Select product → Create report
+
+Step 1: Go to "Products" in the sidebar
+Step 2: Choose Printers or Vacuum Cleaners
+Step 3: Click "Create report"
+Step 4: Enter AWB number (barcode scan or manual type)
+        → App searches Zoho CRM for customer details
+        → If not found, fill manually
+Step 5: Select the Product Model
+Step 6: Submit → Report is created with status "Unattended"
+
+You are now on the Report Detail page.
+
+
+----------------------------------------------------------------
+FILLING IN A REPORT (Report Detail Page)
+----------------------------------------------------------------
+After creating a report, you must complete 3 things before it
+is fully documented:
+
+  1. ISSUE REPORT
+     - Was there an issue? → Select Yes or No
+     - If Yes: pick the Issue Category and write a Description
+       (at least 5 characters)
+     - Click "Save issue details"
+
+  2. VIDEO
+     - Record a video (up to 90 seconds) OR upload a file
+     - Video saves automatically to Zoho WorkDrive
+     - You will see a green confirmation with a WorkDrive link
+
+  3. STATUS
+     - Attended → you fixed the product, done
+     - Sent to Warehouse → product needs warehouse check
+       ⚠ This button is LOCKED until Issue Report AND Video
+         are both saved completely
+
+Once all 3 are done, the report is "Completed" in the system.
+
+
+----------------------------------------------------------------
+REPORT STATUSES
+----------------------------------------------------------------
+
+UNATTENDED   → Newly created, no action taken yet
+ATTENDED     → Agent handled and resolved the product
+SENT TO      → Product sent to warehouse for further
+WAREHOUSE      inspection
+
+
+----------------------------------------------------------------
+REPORTS LIST (Admin & Agent)
+----------------------------------------------------------------
+Sidebar → Reports
+
+Shows all reports in a table with:
+- AWB, Customer, Product Type, Issue, Status, Agent, Date
+
+Filters available:
+- By Product Type (Printer / Vacuum)
+- By Status
+- By Issue Found (Yes / No)
+- By Date range
+- By Model
+
+Click any row to open the report detail.
+
+ON MOBILE: Each report shows as a card (AWB + Status on top,
+Customer + Type + Issue in middle, Date + Agent at bottom)
+
+
+----------------------------------------------------------------
+WAREHOUSE FLOW
+----------------------------------------------------------------
+
+Agents send a product → Status becomes "Sent to Warehouse"
+
+Warehouse staff log in and see their queue.
+
+Step 1: Open a product from the Warehouse list
+Step 2: Record a warehouse check video
+Step 3: Enter check notes
+Step 4: Give a verdict: OK or Needs Attention
+Step 5: Save → Report is updated
+
+Warehouse staff can also create new entries directly if a
+product arrives without an agent report.
+
+
+----------------------------------------------------------------
+ADMIN FEATURES
+----------------------------------------------------------------
+
+USERS PAGE (Sidebar → Users):
+- See all users sorted: Pending approvals first
+- Pending signups: pick role (Agent/Warehouse) → Approve/Reject
+- Active users: change role, deactivate, reset password
+  (reset shows a one-time temporary password — copy it and
+   share with the user, it won't be shown again)
+- Password reset requests are highlighted with a banner
+
+ADMIN PAGE (Sidebar → Admin):
+- Configure app settings
+- View system information
+
+AGENT PERFORMANCE (Sidebar → Agent performance):
+- See reports completed per agent
+- Filter by date range
+- Click an agent to drill into their reports
+
+
+----------------------------------------------------------------
+SETTINGS
+----------------------------------------------------------------
+Sidebar → Settings
+
+- Change your password
+  Enter current password → new password → confirm → Save
+
+
+----------------------------------------------------------------
+NAVIGATION — WHAT EACH ROLE SEES
+----------------------------------------------------------------
+
+PAGE              ADMIN   AGENT   WAREHOUSE
+-------------------------------------------------
+Dashboard           ✓       ✓        ✗
+Products            ✓       ✓        ✗
+Reports             ✓       ✓        ✗
+Warehouse           ✓       ✗        ✓
+Admin               ✓       ✗        ✗
+Agent Performance   ✓       ✗        ✗
+Users               ✓       ✗        ✗
+Settings            ✓       ✓        ✓
+
+
+----------------------------------------------------------------
+RESPONSIVE / MOBILE LAYOUT
+----------------------------------------------------------------
+
+DESKTOP (1024px+):
+  Full sidebar always visible on the left
+
+TABLET (768–1023px):
+  Sidebar collapses to icon-only rail (hover to see labels)
+  Reports table shows fewer columns with sticky AWB column
+
+MOBILE (under 768px):
+  Sidebar hidden — tap ☰ hamburger button to open it
+  Reports shown as cards instead of a table
+
+
+----------------------------------------------------------------
+TYPICAL DAILY WORKFLOW FOR AN AGENT
+----------------------------------------------------------------
+
+1. Customer brings in a Printer or Vacuum Cleaner
+2. Agent opens the app → Products → Create report
+3. Scans or enters the AWB barcode
+4. App pulls customer info from CRM (or enter manually)
+5. Agent selects the product model
+6. Report is created (status: Unattended)
+7. Agent inspects the product:
+   - Records if there's an issue (Yes/No + category + description)
+   - Records a short video of the product condition
+8. If fixed on the spot → set status to "Attended"
+9. If needs warehouse → set status to "Sent to Warehouse"
+   (button only unlocks after issue + video are saved)
+10. Done — report is complete and visible in Reports list
+
+
+----------------------------------------------------------------
+TYPICAL DAILY WORKFLOW FOR WAREHOUSE STAFF
+----------------------------------------------------------------
+
+1. Log in → see the Warehouse queue
+2. Products that agents sent appear in the list
+3. Open a product → record a warehouse video
+4. Enter notes and give a verdict (OK / Needs Attention)
+5. Save → report is updated
+
+
+================================================================
+END OF DOCUMENTATION
+================================================================
