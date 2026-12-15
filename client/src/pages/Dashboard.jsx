@@ -3,6 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import ProductImage from '../components/ProductImage.jsx';
 import { PRODUCT_LABELS } from '../utils/format.js';
+import { missingSteps } from '../utils/progress.js';
+import { useAuth } from '../context/AuthContext.jsx';
 
 const reportsLink = (filters) =>
   `/reports?${new URLSearchParams(Object.entries(filters).filter(([, v]) => v))}`;
@@ -167,14 +169,69 @@ function ProductCard({ type, summary }) {
   );
 }
 
+/* ── Unfinished work (agents) ── */
+function Unfinished({ rows, admin, agentName }) {
+  // A long list starts hidden, so it doesn't push the dashboard down.
+  // (null = not chosen yet; the rows load after the page appears.)
+  const [choice, setChoice] = useState(null);
+  const open = choice ?? rows.length <= 3;
+  const setOpen = (fn) => setChoice(fn(open));
+  if (!rows.length) return null;
+  return (
+    <section className="card unfinished">
+      <div className="unfinished-head">
+        <div>
+          <h2>{admin ? 'Not completed yet' : 'Continue where you left off'} ({rows.length})</h2>
+          <p className="muted small">{admin ? "Agents' products that are not completed yet." : 'These products are not completed yet.'}</p>
+        </div>
+        <button type="button" className="btn ghost small" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {open ? 'Hide' : 'Show'}
+        </button>
+      </div>
+      {open && <ul className="plain-list">
+        {rows.map(({ report: r, missing }) => (
+          <li key={r.ReportID}>
+            <div>
+              <Link to={`/reports/${encodeURIComponent(r.ReportID)}`}><strong>{r.AWB}</strong></Link>
+              <span className="muted"> · {r.ProductName} · {r.CustomerName}{admin && ` · ${agentName(r.AssignedAgent || r.CreatedBy)}`}</span>
+              <div className="small">Still to do: {missing.map((m) => <span key={m} className="badge warn">{m}</span>)}</div>
+            </div>
+            <Link
+              className="btn primary small"
+              to={`/reports/${encodeURIComponent(r.ReportID)}${missing[0] === 'Issue report' ? '#issue' : ''}`}
+            >
+              Continue
+            </Link>
+          </li>
+        ))}
+      </ul>}
+    </section>
+  );
+}
+
 /* ── Dashboard ── */
 export default function Dashboard() {
+  const { user, agentName } = useAuth();
   const [data,  setData]  = useState(null);
   const [error, setError] = useState('');
+  const [unfinished, setUnfinished] = useState([]);
 
   useEffect(() => {
     api.dashboard().then(setData).catch((e) => setError(e.message));
   }, []);
+
+  // Agents: their own reports that are not fully documented yet (oldest first).
+  useEffect(() => {
+    // Admins see everyone's unfinished work.
+    api.listReports(user.role === 'agent' ? { mine: '1' } : {})
+      .then((rows) => setUnfinished(
+        rows
+          .map((report) => ({ report, missing: missingSteps(report) }))
+          .filter((x) => x.missing.length)
+          .sort((a, b) => a.report.CreatedAt.localeCompare(b.report.CreatedAt))
+      ))
+      .catch(() => {});
+  }, [user.role]);
 
   if (error) return <div className="alert error">{error}</div>;
   if (!data)  return <p className="muted">Loading…</p>;
@@ -183,6 +240,7 @@ export default function Dashboard() {
   return (
     <>
       <h1>Dashboard</h1>
+      <Unfinished rows={unfinished} admin={user.role === 'admin'} agentName={agentName} />
       <section className="stats">
         <Stat label="Today's reports"  value={overall.today}                      to={reportsLink({ today: '1' })} />
         <Stat label="Total reports"    value={overall.total}                      to="/reports" />

@@ -14,6 +14,7 @@ const NAV = (role) => [
   ] : []),
   ...(['warehouse','admin'].includes(role) ? [
     { to: '/warehouse',           icon: '🏭', label: 'Warehouse' },
+    { to: '/warehouse-tracking',  icon: '📈', label: 'Warehouse tracking' },
   ] : []),
   ...(role === 'admin' ? [
     { to: '/admin',               icon: '⚙️', label: 'Admin' },

@@ -18,6 +18,7 @@ import Users from './pages/Users.jsx';
 import Warehouse from './pages/Warehouse.jsx';
 import WarehouseCheck from './pages/WarehouseCheck.jsx';
 import WarehouseNew from './pages/WarehouseNew.jsx';
+import WarehouseTracking from './pages/WarehouseTracking.jsx';
 
 // Each role's start page. Warehouse staff only use the warehouse pages.
 const HOME = { warehouse: '/warehouse' };
@@ -52,6 +53,7 @@ export default function App() {
       <Route path="/admin" element={<Protected><Admin /></Protected>} />
       <Route path="/users" element={<Protected><Users /></Protected>} />
       <Route path="/warehouse" element={<Protected roles={['warehouse', 'admin']}><Warehouse /></Protected>} />
+      <Route path="/warehouse-tracking" element={<Protected roles={['warehouse', 'admin']}><WarehouseTracking /></Protected>} />
       <Route path="/warehouse/new/:type" element={<Protected roles={['warehouse', 'admin']}><WarehouseNew /></Protected>} />
       <Route path="/warehouse/:id" element={<Protected roles={['warehouse', 'admin']}><WarehouseCheck /></Protected>} />
       <Route path="*" element={<Navigate to="/" replace />} />

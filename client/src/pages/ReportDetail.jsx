@@ -10,6 +10,8 @@ import LabelCard from '../components/LabelCard.jsx';
 import { VerdictBadge } from './Warehouse.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
+import { missingSteps } from '../utils/progress.js';
+
 const WAREHOUSE = 'Sent to Warehouse';
 
 // Mirrors issueReportComplete() on the server.
@@ -145,6 +147,11 @@ export default function ReportDetail() {
         <StatusBadge status={report.HandlingStatus} />
       </div>
       {error && <div className="alert error">{error}</div>}
+      {missingSteps(report).length > 0 && (
+        <div className="alert warn">
+          <strong>Not completed yet.</strong> Still to do: {missingSteps(report).join(', ')}.
+        </div>
+      )}
 
       <div className="detail-grid">
         <section className="card">
