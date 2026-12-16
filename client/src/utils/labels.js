@@ -1,4 +1,5 @@
 import QRCode from 'qrcode';
+import { labelQrText } from './scan.js';
 
 // Builds the printable HTML for a 50×50 or 50×30 mm label (QR of the AWB + AWB, customer, product).
 
@@ -14,7 +15,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 export async function buildLabelHtml(report, size) {
   const { w, h } = SIZES[size];
-  const qr = await QRCode.toString(String(report.AWB), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
+  const qr = await QRCode.toString(labelQrText(report.AWB), { type: 'svg', margin: 0, errorCorrectionLevel: 'M' });
   const text = `
     <div class="awb fit">${esc(report.AWB)}</div>
     <div class="line">${esc(report.CustomerName)}</div>

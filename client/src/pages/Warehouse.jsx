@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
+import { awbFromScan } from '../utils/scan.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
@@ -58,7 +59,7 @@ export function ScanAwb({ awbPattern, productType, title = 'Scan AWB' }) {
   const [message, setMessage] = useState(null); // { tone, text, reports? }
 
   const find = useCallback(async (raw) => {
-    const value = String(raw).trim().toUpperCase();
+    const value = awbFromScan(raw).toUpperCase();
     setAwb(value);
     setMessage(null);
     if (awbPattern && !new RegExp(awbPattern).test(value)) {

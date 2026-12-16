@@ -1,0 +1,18 @@
+{
+  "name": "label-print-helper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runs on the label PC (Windows, 64-bit Node). Lets the web app print labels to a BLE label printer.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "scan": "node server.js --scan",
+    "dump": "node server.js --dump"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1",
+    "@stoprocent/noble": "^2.8.0",
+    "koffi": "^2.9.0",
+    "qrcode": "^1.5.4"
+  }
+}

@@ -96,6 +96,23 @@ export async function saveVideoLink(awb, which, url) {
   return true;
 }
 
+// Fills in the serial number on the CRM record of an AWB, only when the CRM has none yet
+// (an existing serial number is never overwritten). Returns true when written.
+export async function saveSerialNumber(awb, serialNumber) {
+  assertCrmConfigured();
+  const { module, fields } = config.zoho.crm;
+  const found = await findByAwb(awb);
+  if (!found || found.serialNumber) return false;
+  const res = await zohoRequest({
+    method: 'PUT',
+    url: `${crmBase()}/${module}/${found.crmRecordId}`,
+    data: { data: [{ [fields.serialNumber]: serialNumber }] },
+  });
+  const result = res.data?.data?.[0];
+  if (result?.status !== 'success') throw new Error(`CRM did not accept the serial number: ${JSON.stringify(result || res.data)}`);
+  return true;
+}
+
 // Lists field API names of a module (used by the test script to fill .env).
 export async function listFields(module) {
   const res = await zohoRequest({

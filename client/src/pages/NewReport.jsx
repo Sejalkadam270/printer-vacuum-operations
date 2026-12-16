@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client.js';
+import { awbFromScan } from '../utils/scan.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 // The barcode library is large, so it loads only when the camera is opened.
@@ -26,7 +27,7 @@ export default function NewReport() {
   const [duplicateId, setDuplicateId] = useState('');
 
   const runLookup = useCallback(async (raw) => {
-    const value = String(raw).trim().toUpperCase();
+    const value = awbFromScan(raw).toUpperCase();
     setAwb(value);
     setError('');
     setFieldErrors({});

@@ -6,6 +6,8 @@ import { PRODUCT_TYPES, STATUSES, DEFAULT_STATUS, COMPLETED_STATUSES, ISSUE_CATE
 import { asyncHandler, HttpError } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { newId, nowStamp } from '../utils/ids.js';
+import { config } from '../config/env.js';
+import * as crm from '../services/zoho/crm.js';
 import { dayKey, todayKey } from '../utils/dates.js';
 
 const router = Router();
@@ -172,6 +174,12 @@ router.post('/', staffOnly, asyncHandler(async (req, res) => {
   });
   if (report.AssignedAgent) {
     await store.addAssignment({ ReportID: report.ReportID, AgentID: report.AssignedAgent, AssignedBy: 'self', AssignedAt: now });
+  }
+  // A serial number typed by the agent goes to the CRM too, when the CRM doesn't have one yet.
+  // A CRM problem must not block the report, so it is only logged.
+  if (input.serialNumber && config.lookupSource === 'zoho') {
+    crm.saveSerialNumber(input.awb, input.serialNumber)
+      .catch((err) => console.error(`Could not save the serial number to CRM (AWB ${input.awb}): ${err.message}`));
   }
   res.status(201).json(report);
 }));

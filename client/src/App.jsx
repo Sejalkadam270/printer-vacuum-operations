@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import Layout from './components/Layout.jsx';
 import Login from './pages/Login.jsx';
@@ -19,6 +19,7 @@ import Warehouse from './pages/Warehouse.jsx';
 import WarehouseCheck from './pages/WarehouseCheck.jsx';
 import WarehouseNew from './pages/WarehouseNew.jsx';
 import WarehouseTracking from './pages/WarehouseTracking.jsx';
+import OpenAwb from './pages/OpenAwb.jsx';
 
 // Each role's start page. Warehouse staff only use the warehouse pages.
 const HOME = { warehouse: '/warehouse' };
@@ -27,8 +28,10 @@ const EVERYONE = ['admin', 'agent', 'warehouse'];
 
 function Protected({ children, roles = STAFF }) {
   const { user, ready } = useAuth();
+  const location = useLocation();
   if (!ready) return <div className="center muted">Loading…</div>;
-  if (!user) return <Navigate to="/login" replace />;
+  // Remember where the person was going (e.g. a scanned label), so login can send them back.
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   // After an admin password reset nothing else is available until a new password is chosen.
   if (user.mustChangePassword) return <ChangePassword forced />;
   if (!roles.includes(user.role)) return <Navigate to={HOME[user.role] || '/'} replace />;
@@ -49,6 +52,7 @@ export default function App() {
       <Route path="/products/:type/new" element={<Protected><NewReport /></Protected>} />
       <Route path="/reports" element={<Protected><Reports /></Protected>} />
       <Route path="/reports/:id" element={<Protected roles={[...STAFF, 'warehouse']}><ReportDetail /></Protected>} />
+      <Route path="/awb/:awb" element={<Protected roles={EVERYONE}><OpenAwb /></Protected>} />
       <Route path="/agents" element={<Protected><AgentPerformance /></Protected>} />
       <Route path="/admin" element={<Protected><Admin /></Protected>} />
       <Route path="/users" element={<Protected><Users /></Protected>} />

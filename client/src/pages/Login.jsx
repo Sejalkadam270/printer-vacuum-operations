@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -26,13 +26,16 @@ export function AuthCard({ title, subtitle, children, onSubmit }) {
 
 export default function Login() {
   const { user, login } = useAuth();
+  const location = useLocation();
   const selfService = useSelfService();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to="/" replace />;
+  // Back to the page the person was trying to open (e.g. a scanned label), else the home page.
+  const from = location.state?.from;
+  if (user) return <Navigate to={from ? `${from.pathname}${from.search || ''}${from.hash || ''}` : '/'} replace />;
 
   const submit = async (e) => {
     e.preventDefault();

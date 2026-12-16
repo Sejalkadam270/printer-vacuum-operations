@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { SIZES, PREVIEW_SCALE, buildLabelHtml } from '../utils/labels.js';
 import { api } from '../api/client.js';
+import { labelQrText } from '../utils/scan.js';
+import { printHelper, HelperUnreachable } from '../utils/printHelper.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
 
@@ -45,18 +47,84 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
 
   const { w, h, title } = SIZES[size];
 
+  // Label printer helper on this PC (optional). null = not running.
+  const [helper, setHelper] = useState(null); // { printer, connected }
+  const [devices, setDevices] = useState(null); // null = not scanning, [] = scanned
+  const [scanning, setScanning] = useState(false);
+
+  const refreshHelper = () => printHelper.status().then(setHelper).catch(() => setHelper(null));
+  useEffect(() => { refreshHelper(); }, []);
+
+  const scan = async () => {
+    setScanning(true);
+    setError('');
+    try {
+      setDevices((await printHelper.devices()).devices);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const prepare = async () => {
+    setScanning(true);
+    setError('');
+    setMessage('');
+    try {
+      await printHelper.setup();
+      setMessage('Printer prepared. It should feed a few labels while it measures the paper. Now click Print label.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const choose = async (d) => {
+    setError('');
+    setScanning(true);
+    try {
+      await printHelper.connect(d.address, d.name);
+      setDevices(null);
+      await refreshHelper();
+      setMessage(`Label printer set: ${d.name || d.address}.`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
   const print = async () => {
     setBusy(true);
     setError('');
     setMessage('');
+    let direct = false;
+    // Straight to the label printer when the helper is running and a printer is chosen;
+    // otherwise (or if the helper isn't running) use the browser print window.
+    if (helper?.printer) {
+      try {
+        const r = await printHelper.print({ awb: report.AWB, customer: report.CustomerName, product: report.ProductName, qr: labelQrText(report.AWB), size });
+        direct = true;
+        if (r.confirmed === false) setMessage('Sent to the printer, but it did not confirm. Check the label.');
+      } catch (err) {
+        if (!(err instanceof HelperUnreachable)) {
+          setError(err.message);
+          setBusy(false);
+          return;
+        }
+        setHelper(null);
+      }
+    }
     try {
       await api.recordLabelPrint(report.ReportID, size);
-      setMessage(`${SIZES[size].title} label sent to the printer and recorded.`);
+      if (!direct || !message) setMessage(`${SIZES[size].title} label sent to the printer and recorded.`);
       onPrinted();
     } catch (err) {
       setError(`Label will print, but it could not be recorded: ${err.message}`);
     } finally {
-      printHtml(previews[size] || (await buildLabelHtml(report, size)));
+      if (!direct) printHtml(previews[size] || (await buildLabelHtml(report, size)));
       setBusy(false);
     }
   };
@@ -86,9 +154,36 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
           />
         </div>
       </div>
-      <p className="muted small">
-        In the print window choose your label printer, set margins to <strong>None</strong> and scale to <strong>100%</strong>.
-      </p>
+      {helper ? (
+        <div className="small">
+          <strong>Label printer:</strong> {helper.printer ? (helper.printer.name || helper.printer.address) : 'not chosen yet'}{' '}
+          <button type="button" className="btn ghost small" disabled={scanning} onClick={scan}>
+            {scanning ? 'Please wait…' : helper.printer ? 'Change printer' : 'Find printer'}
+          </button>
+          {helper.printer && (
+            <button type="button" className="btn ghost small" disabled={scanning} onClick={prepare} title="Do this once, and again when you change the label paper">
+              Prepare printer
+            </button>
+          )}
+          {devices && (
+            devices.length === 0
+              ? <p className="muted small">No printer found. Switch it on, keep it close, and try again.</p>
+              : <ul className="plain-list">
+                  {devices.map((d) => (
+                    <li key={d.address}>
+                      <span>{d.name || '(no name)'} <span className="muted small">{d.address}</span></span>
+                      <button type="button" className="btn primary small" disabled={scanning} onClick={() => choose(d)}>Use this</button>
+                    </li>
+                  ))}
+                </ul>
+          )}
+        </div>
+      ) : (
+        <p className="muted small">
+          In the print window choose your label printer, set margins to <strong>None</strong> and scale to <strong>100%</strong>.
+          (To print straight to the Bluetooth label printer, start the print helper on this PC.)
+        </p>
+      )}
       {message && <div className="alert success">{message}</div>}
       {error && <div className="alert error">{error}</div>}
 
