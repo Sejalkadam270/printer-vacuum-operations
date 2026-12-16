@@ -96,6 +96,71 @@ export async function saveVideoLink(awb, which, url) {
   return true;
 }
 
+// The CRM "Agents" module holds first names only (e.g. "Sejal"). Cached for 10 minutes.
+let agentCache = { at: 0, rows: [] };
+async function crmAgents() {
+  if (Date.now() - agentCache.at < 10 * 60 * 1000 && agentCache.rows.length) return agentCache.rows;
+  const rows = [];
+  for (let page = 1; page <= 5; page++) {
+    const res = await zohoRequest({ method: 'GET', url: `${crmBase()}/Agents`, params: { fields: 'Name', per_page: 200, page } });
+    rows.push(...(res.data?.data || []));
+    if (!res.data?.info?.more_records) break;
+  }
+  agentCache = { at: Date.now(), rows };
+  return rows;
+}
+
+// Finds the Agents record for an app user name: full name first, then the first name.
+async function findAgentId(appName) {
+  const full = String(appName || '').trim().toLowerCase();
+  if (!full) return null;
+  const first = full.split(/\s+/)[0];
+  const rows = await crmAgents();
+  const hit = rows.find((r) => String(r.Name).trim().toLowerCase() === full) || rows.find((r) => String(r.Name).trim().toLowerCase() === first);
+  if (hit) return hit.id;
+  return createAgent(String(appName).trim());
+}
+
+// The agent is not in the CRM "Agents" module yet: add them with the name entered when their
+// account was created, so "Issue handled by" shows that name. One create per name at a time.
+const creating = new Map();
+function createAgent(name) {
+  const key = name.toLowerCase();
+  if (!creating.has(key)) {
+    creating.set(key, (async () => {
+      const res = await zohoRequest({ method: 'POST', url: `${crmBase()}/Agents`, data: { data: [{ Name: name }] } });
+      const result = res.data?.data?.[0];
+      if (result?.status !== 'success') throw new Error(`CRM did not accept the new agent: ${JSON.stringify(result || res.data)}`);
+      agentCache.rows.push({ id: result.details.id, Name: name });
+      return result.details.id;
+    })().finally(() => creating.delete(key)));
+  }
+  return creating.get(key);
+}
+
+// Writes the agent's issue report onto the CRM record of an AWB: Issue Found, category,
+// description and "Issue handled by" (the agent). Only those fields are touched.
+export async function saveIssueDetails(awb, { issueFound, issueCategory, issueDescription, agentName }) {
+  assertCrmConfigured();
+  const { module, fields } = config.zoho.crm;
+  const found = await findByAwb(awb);
+  if (!found) throw new Error(`No CRM record found for AWB ${awb}`);
+  const record = {
+    [fields.issueFound]: issueFound,
+    // Yes: the chosen category is stored. No: the category is emptied, even if one was
+    // picked before the agent switched to No.
+    [fields.issueCategory]: issueFound === 'Yes' ? issueCategory || null : null,
+    [fields.issueDescription]: issueDescription || null,
+  };
+  const agentId = await findAgentId(agentName);
+  if (agentId) record[fields.issueHandledBy] = { id: agentId };
+  else console.warn(`No agent name to send as "Issue handled by" (AWB ${awb})`);
+  const res = await zohoRequest({ method: 'PUT', url: `${crmBase()}/${module}/${found.crmRecordId}`, data: { data: [record] } });
+  const result = res.data?.data?.[0];
+  if (result?.status !== 'success') throw new Error(`CRM did not accept the issue details: ${JSON.stringify(result || res.data)}`);
+  return true;
+}
+
 // Fills in the serial number on the CRM record of an AWB, only when the CRM has none yet
 // (an existing serial number is never overwritten). Returns true when written.
 export async function saveSerialNumber(awb, serialNumber) {

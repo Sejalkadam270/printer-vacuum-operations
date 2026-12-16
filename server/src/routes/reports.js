@@ -221,6 +221,19 @@ router.put('/:id/issue', staffOnly, asyncHandler(async (req, res) => {
     IssueDescription: input.issueDescription,
     UpdatedAt: nowStamp(),
   });
+  // Also store it in the CRM. "Issue handled by" is the agent from Agent assignment (or the
+  // person saving, if nobody is assigned). A CRM problem must not block the save: it is logged.
+  if (config.lookupSource === 'zoho') {
+    (async () => {
+      const assigned = report.AssignedAgent ? await accounts.get(report.AssignedAgent) : null;
+      await crm.saveIssueDetails(report.AWB, {
+        issueFound: input.issueFound,
+        issueCategory: input.issueCategory,
+        issueDescription: input.issueDescription,
+        agentName: assigned?.name || req.user.name,
+      });
+    })().catch((err) => console.error(`Could not save the issue details to CRM (AWB ${report.AWB}): ${err.message}`));
+  }
   res.json(updated);
 }));
 

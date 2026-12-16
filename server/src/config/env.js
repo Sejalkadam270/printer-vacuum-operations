@@ -46,6 +46,11 @@ export const config = {
         // Where the WorkDrive video links are written back (agent video / warehouse video).
         video1Link: env.ZOHO_CRM_FIELD_VIDEO_1_LINK || 'Video_1_Link',
         video2Link: env.ZOHO_CRM_FIELD_VIDEO_2_LINK || 'Video_2_Link',
+        // The agent's issue report is written back to these fields.
+        issueFound: env.ZOHO_CRM_FIELD_ISSUE_FOUND || 'Issue_Found',
+        issueCategory: env.ZOHO_CRM_FIELD_ISSUE_CATEGORY || 'Product_Issue',
+        issueDescription: env.ZOHO_CRM_FIELD_ISSUE_DESCRIPTION || 'Issue_Description',
+        issueHandledBy: env.ZOHO_CRM_FIELD_ISSUE_HANDLED_BY || 'Issue_adde_by', // lookup to the CRM "Agents" module
       },
     },
     workdriveFolderId: env.ZOHO_WORKDRIVE_FOLDER_ID || '',
