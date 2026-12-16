@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { SIZES, PREVIEW_SCALE, buildLabelHtml } from '../utils/labels.js';
 import { api } from '../api/client.js';
 import { labelQrText } from '../utils/scan.js';
+import { webBluetoothSupported, connectPrinter, printViaBluetooth, connectedName } from '../utils/webBluetooth.js';
 import { printHelper, HelperUnreachable } from '../utils/printHelper.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
@@ -52,7 +53,22 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
   const [devices, setDevices] = useState(null); // null = not scanning, [] = scanned
   const [scanning, setScanning] = useState(false);
 
-  const refreshHelper = () => printHelper.status().then(setHelper).catch(() => setHelper(null));
+  // Printing over the browser's Bluetooth (no helper needed).
+  const [btName, setBtName] = useState(connectedName());
+  const pickBluetooth = async () => {
+    setScanning(true);
+    setError('');
+    try {
+      setBtName(await connectPrinter({ forcePick: true }));
+      setMessage('Label printer connected. Now click Print label.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setScanning(false);
+    }
+  };
+
+  const refreshHelper =() => printHelper.status().then(setHelper).catch(() => setHelper(null));
   useEffect(() => { refreshHelper(); }, []);
 
   const scan = async () => {
@@ -117,6 +133,18 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
         setHelper(null);
       }
     }
+    // No helper: print over the browser's own Bluetooth (Chrome / Edge, Android or computer).
+    if (!direct && !helper?.printer && webBluetoothSupported()) {
+      try {
+        await printViaBluetooth({ awb: report.AWB, customer: report.CustomerName, product: report.ProductName, qr: labelQrText(report.AWB), size });
+        direct = true;
+        setBtName(connectedName());
+      } catch (err) {
+        setError(err.message);
+        setBusy(false);
+        return;
+      }
+    }
     try {
       await api.recordLabelPrint(report.ReportID, size);
       if (!direct || !message) setMessage(`${SIZES[size].title} label sent to the printer and recorded.`);
@@ -177,6 +205,14 @@ export default function LabelCard({ report, labelPrints, onPrinted }) {
                   ))}
                 </ul>
           )}
+        </div>
+      ) : webBluetoothSupported() ? (
+        <div className="small">
+          <strong>Label printer:</strong> {btName || 'not connected yet'}{' '}
+          <button type="button" className="btn ghost small" disabled={scanning || busy} onClick={pickBluetooth}>
+            {scanning ? 'Please wait…' : btName ? 'Change printer' : 'Connect printer'}
+          </button>
+          <p className="muted small">Switch the printer on and keep it close. Printing goes straight over Bluetooth from this browser.</p>
         </div>
       ) : (
         <p className="muted small">
