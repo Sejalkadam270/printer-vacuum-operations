@@ -1,3 +1,5 @@
 node_modules/
 printer.json
+helper.log
+start-helper.cmd
 label-preview-*.png
