@@ -23,7 +23,6 @@ function Stat({ label, value, tone, to }) {
 function CategoryBars({ categories, filters }) {
   const entries = Object.entries(categories).sort((a, b) => b[1] - a[1]);
   if (!entries.length) return <p style={{ color: 'var(--muted)', fontSize: '0.85rem', margin: '0.5rem 0' }}>No issues recorded yet.</p>;
-  const total = entries.reduce((s, [, n]) => s + n, 0);
   const max   = entries[0][1];
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginTop: '0.5rem' }}>
@@ -36,7 +35,7 @@ function CategoryBars({ categories, filters }) {
           <span style={{ fontSize: '0.84rem', color: 'var(--text)' }}>{name}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flex: 1 }}>
             <span style={{ fontSize: '0.76rem', color: 'var(--muted)', whiteSpace: 'nowrap', minWidth: '6.5rem' }}>
-              {count} {count === 1 ? 'issue' : 'issues'} ({Math.round((count / total) * 100)}%)
+              {count} {count === 1 ? 'issue' : 'issues'}
             </span>
             <div style={{ flex: 1, background: 'var(--bg)', borderRadius: 999, height: 8, overflow: 'hidden' }}>
               <div style={{ width: `${(count / max) * 100}%`, height: '100%', background: 'var(--periwinkle)', borderRadius: 999 }} />
@@ -150,7 +149,6 @@ function ProductCard({ type, summary }) {
       <div className="product-issues">
         {/* Issues by category */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.6rem' }}>
-          <span style={{ fontSize: '0.95rem' }}>⚠️</span>
           <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>Issues by Category</span>
         </div>
         <CategoryBars categories={s.categories} filters={base} />

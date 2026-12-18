@@ -58,7 +58,6 @@ function DesktopTable({ reports, showProduct, agentName, navigate }) {
       <table>
         <thead>
           <tr>
-            <th style={{ minWidth: 140 }}>Created</th>
             <th style={{ minWidth: 130 }}>AWB</th>
             {showProduct && <th style={{ minWidth: 90 }}>Type</th>}
             <th style={{ minWidth: 120 }}>Customer</th>
@@ -71,7 +70,6 @@ function DesktopTable({ reports, showProduct, agentName, navigate }) {
         <tbody>
           {reports.map((r) => (
             <tr key={r.ReportID} style={{ cursor: 'pointer' }} onClick={() => navigate(`/reports/${r.ReportID}`)}>
-              <td style={{ color: 'var(--muted)', fontSize: '0.82rem' }}>{formatDateTime(r.CreatedAt)}</td>
               <td>
                 <span style={{ fontFamily: 'ui-monospace,monospace', fontSize: '0.8rem', fontWeight: 600, color: 'var(--navy)', letterSpacing: '0.02em' }}>
                   {r.AWB}

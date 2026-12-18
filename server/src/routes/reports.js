@@ -59,7 +59,9 @@ router.get('/', asyncHandler(async (req, res) => {
   if (model) rows = rows.filter((r) => Object.keys(PRODUCT_MODELS).some((t) => matchModel(t, r.ProductName) === model));
   if (issue === 'yes') rows = rows.filter((r) => r.IssueFound === 'Yes');
   if (category) rows = rows.filter((r) => r.IssueFound === 'Yes' && r.IssueCategory === category);
-  if (mine === '1') rows = rows.filter((r) => r.AssignedAgent === req.user.id || r.CreatedBy === req.user.id);
+  // Agents only ever see their own reports (assigned to them or created by them); admins
+  // (and warehouse) see everyone's. Enforced here, so it holds whatever the page asks for.
+  if (mine === '1' || req.user.role === 'agent') rows = rows.filter((r) => r.AssignedAgent === req.user.id || r.CreatedBy === req.user.id);
   if (agent === 'unassigned') rows = rows.filter((r) => !r.AssignedAgent);
   else if (agent) rows = rows.filter((r) => r.AssignedAgent === agent);
   rows = [...rows].sort((a, b) => b.CreatedAt.localeCompare(a.CreatedAt));

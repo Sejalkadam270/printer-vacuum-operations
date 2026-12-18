@@ -254,7 +254,7 @@ export default function Warehouse() {
           <table>
             <thead>
               <tr>
-                <th>Sent</th><th>AWB</th><th>Product</th><th>Customer</th><th>Agent's issue</th><th>Agent</th><th>Agent video</th><th>Warehouse video</th><th>Result</th>
+                <th>Sent</th><th>AWB</th><th>Product</th><th>Customer</th><th>Issue</th><th>Agent</th><th>Agent video</th><th>Warehouse video</th><th>Result</th>
               </tr>
             </thead>
             <tbody>
@@ -264,7 +264,15 @@ export default function Warehouse() {
                   <td><Link to={`/warehouse/${i.id}`} onClick={(e) => e.stopPropagation()}>{i.awb}</Link></td>
                   <td>{i.productName} <span className="muted small">({TYPE_SHORT[i.productType] || i.productType})</span></td>
                   <td>{i.customer}</td>
-                  <td>{i.issueFound === 'Yes' ? i.category : i.issueFound === 'No' ? <span className="muted">No issue</span> : '—'}</td>
+                  <td>
+                    {/* The warehouse's actual issue wins; the agent's original stays visible below it. */}
+                    {i.actualCategory && i.actualCategory !== i.category ? (
+                      <>
+                        {i.actualCategory}
+                        <div className="muted small">Agent: {i.issueFound === 'Yes' ? i.category : i.issueFound === 'No' ? 'No issue' : '—'}</div>
+                      </>
+                    ) : i.issueFound === 'Yes' ? i.category : i.issueFound === 'No' ? <span className="muted">No issue</span> : '—'}
+                  </td>
                   <td>{i.agent}</td>
                   <td><VideoLink url={i.videoURL} /></td>
                   <td>{i.warehouseVideoURL

@@ -90,6 +90,7 @@ export default function VideoCard({
   videoURL = report.VideoURL,
   videoUploadedAt = report.VideoUploadedAt,
   title = `Video (up to ${MAX_SECONDS} seconds)`,
+  embedded = false, // true: shown inside another card (no card of its own, smaller heading)
 }) {
   const { appConfig } = useAuth();
   // idle | ready (camera open, not recording) | recording | preview | uploading | processing
@@ -266,9 +267,10 @@ export default function VideoCard({
   const live = mode === 'ready' || mode === 'recording';
   const sideLabel = facing === 'user' ? 'Front camera' : 'Back camera';
 
+  const Heading = embedded ? 'h3' : 'h2';
   return (
-    <section className="card">
-      <h2>{title}</h2>
+    <section className={embedded ? 'video-embedded' : 'card'}>
+      <Heading>{title}</Heading>
 
       {videoURL && mode === 'idle' && (
         <div className="alert success">

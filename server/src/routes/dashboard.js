@@ -23,7 +23,9 @@ function summarize(rows, today) {
 
 // GET /api/dashboard/summary -> overall + per-product counts
 router.get('/summary', asyncHandler(async (req, res) => {
-  const rows = await store.listReports();
+  let rows = await store.listReports();
+  // Agents see only their own numbers (reports assigned to or created by them); admins see all.
+  if (req.user.role === 'agent') rows = rows.filter((r) => r.AssignedAgent === req.user.id || r.CreatedBy === req.user.id);
   const today = todayKey();
   const withCategories = (list) => {
     const categories = {};
