@@ -9,6 +9,7 @@ export const TABS = {
   users: 'Users',
   warehouseChecks: 'WarehouseChecks',
   checkHistory: 'CheckHistoryWarehouse',
+  dailyTargets: 'DailyTargets',
 };
 
 export const HEADERS = {
@@ -30,10 +31,13 @@ export const HEADERS = {
     'ReportID', 'AWB', 'IssueValid', 'ActualCategory', 'CustomIssue', 'Remarks',
     'VideoURL', 'VideoFileID', 'VideoUploadedAt', 'CheckedBy', 'CheckedAt', 'UpdatedAt',
   ],
-  // One row per correction of a warehouse verdict: what it was, what it became, who, when, why.
+  // One row per change of a warehouse verdict: what it was, what it became, who, when, why.
+  // The first verdict is a row too, with FromValid empty (the daily target counts those).
   CheckHistoryWarehouse: [
     'ReportID', 'AWB', 'FromValid', 'ToValid', 'FromCategory', 'ToCategory', 'Reason', 'ChangedBy', 'ChangedAt',
   ],
+  // Daily targets set by an admin. Key: "default:agent", "default:warehouse" or "user:<UserID>".
+  DailyTargets: ['Key', 'Role', 'UserID', 'DailyTarget', 'UpdatedBy', 'UpdatedAt'],
 };
 
 // Fill every header with '' so rows always have the full column set.

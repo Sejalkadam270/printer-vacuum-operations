@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { awbFromScan } from '../utils/scan.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import TargetCard from '../components/TargetCard.jsx';
 import ProductImage from '../components/ProductImage.jsx';
 import { formatDateTime, PRODUCT_LABELS } from '../utils/format.js';
 
@@ -131,6 +132,7 @@ export function ScanAwb({ awbPattern, productType, title = 'Scan AWB' }) {
 }
 
 function Dashboard({ items, onShow }) {
+  const { user } = useAuth();
   const count = (view, rows = items) => rows.filter(VIEWS[view].match).length;
   const stat = (view, tone) => <Stat label={VIEWS[view].label} value={count(view)} tone={tone} onClick={() => onShow(view)} />;
 
@@ -181,7 +183,8 @@ function Dashboard({ items, onShow }) {
               )}
               <div className="actions">
                 <button className="btn ghost" onClick={() => onShow('all', type)}>View history</button>
-                <Link className="btn primary" to={`/warehouse/new/${type}`}>New report</Link>
+                {/* Warehouse users don't create reports; admins keep the button. */}
+                {user.role !== 'warehouse' && <Link className="btn primary" to={`/warehouse/new/${type}`}>New report</Link>}
               </div>
             </div>
           );
@@ -222,6 +225,7 @@ export default function Warehouse() {
   return (
     <>
       <h1>Warehouse</h1>
+      {user.role === 'warehouse' && <TargetCard />}
 
       <ScanAwb awbPattern={appConfig?.awbPattern} />
 

@@ -171,6 +171,28 @@ export const mockStore = {
     const rows = load().CheckHistoryWarehouse || [];
     return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
   },
+
+  async listTargets() {
+    return load().DailyTargets || [];
+  },
+  async setTarget(key, row) {
+    return enqueue(() => {
+      const db = load();
+      const rows = (db.DailyTargets ||= []);
+      const merged = normalizeRow('DailyTargets', { ...row, Key: key });
+      const idx = rows.findIndex((t) => t.Key === key);
+      if (idx === -1) rows.push(merged); else rows[idx] = merged;
+      save(db);
+      return merged;
+    });
+  },
+  async deleteTarget(key) {
+    return enqueue(() => {
+      const db = load();
+      db.DailyTargets = (db.DailyTargets || []).filter((t) => t.Key !== key);
+      save(db);
+    });
+  },
   // Creates the report's check row, or updates it if it exists.
   async saveWarehouseCheck(reportId, patch) {
     return enqueue(() => {

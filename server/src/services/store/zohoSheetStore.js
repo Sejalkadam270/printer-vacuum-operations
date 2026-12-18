@@ -135,6 +135,31 @@ export const zohoSheetStore = {
     const rows = await readTab(TABS.checkHistory);
     return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
   },
+
+  // Daily targets (DailyTargets tab), one row per Key.
+  async listTargets() {
+    return readTab(TABS.dailyTargets);
+  },
+  async setTarget(key, row) {
+    const tab = TABS.dailyTargets;
+    return enqueue(async () => {
+      invalidate(tab);
+      const current = (await readTab(tab)).find((t) => t.Key === key);
+      const merged = normalizeRow(tab, { ...row, Key: key });
+      if (!current) await sheet.addRecords(tab, [asText(merged)]);
+      else await sheet.updateRecords(tab, sheet.criteriaEquals('Key', key), asText(merged));
+      invalidate(tab);
+      return merged;
+    });
+  },
+  async deleteTarget(key) {
+    const tab = TABS.dailyTargets;
+    return enqueue(async () => {
+      invalidate(tab);
+      if ((await readTab(tab)).some((t) => t.Key === key)) await sheet.deleteRecords(tab, sheet.criteriaEquals('Key', key));
+      invalidate(tab);
+    });
+  },
   // Creates the report's check row, or updates it if it exists.
   async saveWarehouseCheck(reportId, patch) {
     const tab = TABS.warehouseChecks;

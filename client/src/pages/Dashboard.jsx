@@ -5,6 +5,7 @@ import ProductImage from '../components/ProductImage.jsx';
 import { PRODUCT_LABELS } from '../utils/format.js';
 import { missingSteps } from '../utils/progress.js';
 import { AgreementStat } from '../components/Agreement.jsx';
+import TargetCard from '../components/TargetCard.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const reportsLink = (filters) =>
@@ -239,6 +240,7 @@ export default function Dashboard() {
   return (
     <>
       <h1>Dashboard</h1>
+      {user.role === 'agent' && <TargetCard />}
       <Unfinished rows={unfinished} admin={user.role === 'admin'} agentName={agentName} />
       <section className={`stats${data.agreement ? ' stats-6' : ''}`}>
         <Stat label="Today's reports"  value={overall.today}                      to={reportsLink({ today: '1' })} />

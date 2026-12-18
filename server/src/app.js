@@ -12,6 +12,7 @@ import videoRoutes from './routes/videos.js';
 import adminRoutes from './routes/admin.js';
 import warehouseRoutes from './routes/warehouse.js';
 import userRoutes from './routes/users.js';
+import targetRoutes from './routes/targets.js';
 
 export function createApp() {
   const app = express();
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/admin', requireAuth, requireRole('admin'), adminRoutes);
   app.use('/api/warehouse', requireAuth, requireRole('warehouse', 'admin'), warehouseRoutes);
   app.use('/api/users', requireAuth, requireRole('admin'), userRoutes);
+  app.use('/api/targets', requireAuth, targetRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use(errorHandler);

@@ -98,7 +98,7 @@ router.get('/wrong', asyncHandler(async (req, res) => {
   const isAgent = (id) => agentIds.has(id);
   const reportOf = new Map(reports.map((r) => [r.ReportID, r]));
   const sentOf = latestSends(history);
-  const edited = new Set(corrections.map((h) => h.ReportID));
+  const edited = new Set(corrections.filter((h) => h.FromValid).map((h) => h.ReportID)); // not first-check rows
   const inRange = rangeTest(from, to);
 
   const items = [];
@@ -200,6 +200,16 @@ router.put('/:id/check', asyncHandler(async (req, res) => {
     UpdatedAt: now,
   });
 
+  // The first verdict is recorded too (FromValid empty): later corrections overwrite CheckedBy /
+  // CheckedAt, and the daily target counts who did the first check and when.
+  if (!current?.IssueValid) {
+    await store.addCheckHistory({
+      ReportID: report.ReportID, AWB: report.AWB,
+      FromValid: '', ToValid: input.issueValid, FromCategory: '', ToCategory: input.actualCategory,
+      Reason: '', ChangedBy: req.user.id, ChangedAt: now,
+    }).catch((err) => console.error(`Could not record the first check (report ${report.ReportID}). Run npm run sheet:init to create the CheckHistoryWarehouse tab. ${err.message}`));
+  }
+
   // Record a correction: the verdict or the actual issue changed on a saved check.
   const recategorized = !!current?.IssueValid && (current.ActualCategory || '') !== input.actualCategory;
   if (flipped || recategorized) {
@@ -218,6 +228,7 @@ router.get('/:id/check-history', asyncHandler(async (req, res) => {
   const [rows, users] = await Promise.all([listCheckHistory(req.params.id), listPeople()]);
   const names = new Map(users.map((u) => [u.id, u.name]));
   res.json(rows
+    .filter((h) => h.FromValid) // corrections only, not the first-check row
     .map((h) => ({ ...h, ChangedByName: names.get(h.ChangedBy) || h.ChangedBy }))
     .sort((a, b) => a.ChangedAt.localeCompare(b.ChangedAt)));
 }));
