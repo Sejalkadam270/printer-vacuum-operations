@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import DateFilter, { presetRange } from '../components/DateFilter.jsx';
 import { formatDateTime } from '../utils/format.js';
+import { AgreementCell, AgreementStat } from '../components/Agreement.jsx';
 
 // Step 11 (admins only): per-agent performance. A report is Completed only when it is
 // fully documented: status Attended / Sent to Warehouse + issue report saved + video uploaded.
@@ -51,6 +52,8 @@ export default function AgentPerformance() {
       <p className="muted small">
         Reports are counted by the day they were assigned. <strong>Completed</strong> = status Attended or Sent to Warehouse,
         issue report saved and video uploaded. Anything missing counts as <strong>Pending</strong>.
+        {' '}<strong>Agreement</strong> = how often the warehouse said the agent's issue report was correct
+        (counted by the day the warehouse checked it; products still waiting are not counted).
       </p>
 
       {error && <div className="alert error">{error}</div>}
@@ -67,6 +70,7 @@ export default function AgentPerformance() {
             <Stat label="Unattended" value={t.unattended} tone="warn" />
             <Stat label="Sent to Warehouse" value={t.sentToWarehouse} tone="info" />
             <Stat label="Not assigned" value={t.unassigned} />
+            <AgreementStat g={data.agreement} />
           </section>
 
           {data.agents.length === 0 ? (
@@ -78,6 +82,7 @@ export default function AgentPerformance() {
                   <tr>
                     <th>Agent</th><th>Assigned</th><th>Today</th><th>Completed</th><th>Pending</th>
                     <th>Attended</th><th>Unattended</th><th>Warehouse</th><th>Videos</th><th>Labels printed</th><th>Completion</th>
+                    <th title="How often the warehouse agreed with the agent's issue report">Agreement</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,6 +108,18 @@ export default function AgentPerformance() {
                           <span className="bar-track"><span className="bar-fill" style={{ width: `${a.completionRate}%` }} /></span>
                           {a.completionRate}%
                         </span>
+                      </td>
+                      <td>
+                        <AgreementCell g={{ agreed: a.agreed, checked: a.checked, waiting: a.waitingCheck, rate: a.agreementRate }} />
+                        {a.checked - a.agreed > 0 && (
+                          <Link
+                            className="small"
+                            to={`/warehouse-tracking?${new URLSearchParams({ tab: 'wrong', agent: a.id, ...(range.from && { from: range.from }), ...(range.to && { to: range.to }) })}`}
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {a.checked - a.agreed} wrong · view
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

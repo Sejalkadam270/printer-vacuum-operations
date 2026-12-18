@@ -127,6 +127,14 @@ export const zohoSheetStore = {
   async getWarehouseCheck(reportId) {
     return (await readTab(TABS.warehouseChecks)).find((c) => c.ReportID === reportId) || null;
   },
+  // Corrections of warehouse verdicts (CheckHistoryWarehouse tab).
+  async addCheckHistory(entry) {
+    await append(TABS.checkHistory, entry);
+  },
+  async listCheckHistory(reportId) {
+    const rows = await readTab(TABS.checkHistory);
+    return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
+  },
   // Creates the report's check row, or updates it if it exists.
   async saveWarehouseCheck(reportId, patch) {
     const tab = TABS.warehouseChecks;

@@ -160,6 +160,17 @@ export const mockStore = {
   async getWarehouseCheck(reportId) {
     return (load().WarehouseChecks || []).find((c) => c.ReportID === reportId) || null;
   },
+  async addCheckHistory(entry) {
+    return enqueue(() => {
+      const db = load();
+      (db.CheckHistoryWarehouse ||= []).push(normalizeRow('CheckHistoryWarehouse', entry));
+      save(db);
+    });
+  },
+  async listCheckHistory(reportId) {
+    const rows = load().CheckHistoryWarehouse || [];
+    return reportId ? rows.filter((h) => h.ReportID === reportId) : rows;
+  },
   // Creates the report's check row, or updates it if it exists.
   async saveWarehouseCheck(reportId, patch) {
     return enqueue(() => {

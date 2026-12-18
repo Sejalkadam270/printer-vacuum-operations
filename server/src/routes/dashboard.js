@@ -6,8 +6,15 @@ import { PRODUCT_TYPES, PRODUCT_MODELS, STATUSES, matchModel, missingSteps } fro
 import { asyncHandler } from '../middleware/errors.js';
 import { requireRole } from '../middleware/auth.js';
 import { dayKey, todayKey } from '../utils/dates.js';
+import { computeAgreement } from '../services/agreement.js';
 
 const router = Router();
+
+// The WarehouseChecks tab may not exist yet on an older Sheet: then there are no checks.
+const listChecks = () => store.listWarehouseChecks().catch((err) => {
+  console.error('Reading WarehouseChecks failed:', err.message);
+  return [];
+});
 
 function summarize(rows, today) {
   const byStatus = Object.fromEntries(STATUSES.map((s) => [s, 0]));
@@ -43,7 +50,14 @@ router.get('/summary', asyncHandler(async (req, res) => {
     );
     byProduct[key] = { ...withCategories(productRows), models };
   }
-  res.json({ overall: summarize(rows, today), byProduct });
+  // Warehouse agreement: admins only (agents never get it).
+  let agreement;
+  if (req.user.role === 'admin') {
+    const [checks, history, users] = await Promise.all([listChecks(), store.listStatusHistory(), listPeople()]);
+    const agentIds = new Set(users.filter((u) => u.role === 'agent').map((u) => u.id));
+    agreement = computeAgreement({ reports: rows, checks, history, isAgent: (id) => agentIds.has(id) }).overall;
+  }
+  res.json({ overall: summarize(rows, today), byProduct, ...(agreement && { agreement }) });
 }));
 
 // GET /api/dashboard/agents?from=YYYY-MM-DD&to=YYYY-MM-DD  (admins only) — Step 11
@@ -57,7 +71,11 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
     return d && (!from || d >= from) && (!to || d <= to);
   };
   const today = todayKey();
-  const [reports, users, prints] = await Promise.all([store.listReports(), listPeople(), store.listLabelPrints()]);
+  const [reports, users, prints, checks, history] = await Promise.all([
+    store.listReports(), listPeople(), store.listLabelPrints(), listChecks(), store.listStatusHistory(),
+  ]);
+  const agentIds = new Set(users.filter((u) => u.role === 'agent').map((u) => u.id));
+  const agreement = computeAgreement({ reports, checks, history, isAgent: (id) => agentIds.has(id), from, to });
 
   const agents = new Map();
   const blank = (id, name, active = true) => ({
@@ -96,9 +114,15 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
   for (const p of prints) {
     if (agents.has(p.PrintedBy) && inRange(p.PrintedAt)) agents.get(p.PrintedBy).labelsPrinted += 1;
   }
+  // Warehouse agreement per agent (an agent can have checks in the period without new reports).
+  for (const id of agreement.byAgent.keys()) if (!agents.has(id)) agents.set(id, blank(id, id, false));
 
   const list = [...agents.values()]
-    .filter((a) => a.active || a.totalAssigned > 0)
+    .map((a) => {
+      const g = agreement.byAgent.get(a.id);
+      return { ...a, agreed: g?.agreed || 0, checked: g?.checked || 0, waitingCheck: g?.waiting || 0, agreementRate: g?.rate ?? null };
+    })
+    .filter((a) => a.active || a.totalAssigned > 0 || a.checked > 0 || a.waitingCheck > 0)
     .map((a) => ({
       ...a,
       completionRate: a.totalAssigned ? Math.round((a.completed / a.totalAssigned) * 100) : 0,
@@ -110,7 +134,7 @@ router.get('/agents', requireRole('admin'), asyncHandler(async (req, res) => {
   const totals = Object.fromEntries(
     ['totalAssigned', 'todayAssigned', 'completed', 'pending', 'attended', 'unattended', 'sentToWarehouse', 'videosUploaded', 'labelsPrinted'].map((k) => [k, sum(k)])
   );
-  res.json({ from: from || null, to: to || null, today, totals: { ...totals, unassigned }, agents: list });
+  res.json({ from: from || null, to: to || null, today, totals: { ...totals, unassigned }, agreement: agreement.overall, agents: list });
 }));
 
 export default router;

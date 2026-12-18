@@ -10,16 +10,47 @@ import { missingSteps } from '../utils/progress.js';
 // One product at the warehouse: everything the agent recorded, then the warehouse's
 // verdict (is the agent's issue valid?), the actual / custom issue, remarks and a video.
 
-function CheckForm({ report, check, categories, onSaved, video }) {
+const VERDICT = { Yes: 'Correct', No: 'Not correct' };
+
+// Every correction of the saved verdict: from what to what, who, when and why.
+function CorrectionHistory({ rows }) {
+  if (!rows.length) return null;
+  return (
+    <div className="check-history">
+      <h3>Changes to this check</h3>
+      <ul className="timeline">
+        {rows.map((h, i) => (
+          <li key={`${h.ChangedAt}-${i}`}>
+            <span className="small">
+              {h.FromValid !== h.ToValid
+                ? <>Verdict changed from <strong>{VERDICT[h.FromValid] || h.FromValid}</strong> to <strong>{VERDICT[h.ToValid] || h.ToValid}</strong></>
+                : <>Actual issue changed from <strong>{h.FromCategory || 'none'}</strong> to <strong>{h.ToCategory || 'none'}</strong></>}
+              {h.FromValid !== h.ToValid && h.FromCategory !== h.ToCategory && <> · actual issue {h.FromCategory || 'none'} → {h.ToCategory || 'none'}</>}
+            </span>
+            <div className="muted small">
+              {h.ChangedByName} · {formatDateTime(h.ChangedAt)}{h.Reason && <> · Reason: {h.Reason}</>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function CheckForm({ report, check, categories, onSaved, video, history, atWarehouse }) {
   const [issueValid, setIssueValid] = useState(check?.IssueValid || '');
   const [actualCategory, setActualCategory] = useState(check?.ActualCategory || '');
   const [customIssue, setCustomIssue] = useState(check?.CustomIssue || '');
   const [remarks, setRemarks] = useState(check?.Remarks || '');
+  const [reason, setReason] = useState('');
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   // Open while the check still has to be done; closed once it has been saved.
   const [open, setOpen] = useState(!check?.IssueValid);
+  // Changing a saved verdict (Yes <-> No) needs a short reason.
+  const flipping = !!check?.IssueValid && !!issueValid && issueValid !== check.IssueValid;
 
   const save = async (e) => {
     e.preventDefault();
@@ -28,18 +59,22 @@ function CheckForm({ report, check, categories, onSaved, video }) {
     if (issueValid === 'No' && !actualCategory && !customIssue.trim() && remarks.trim().length < 5) {
       local.remarks = 'Say what you found: pick the actual issue, describe a custom issue, or add remarks';
     }
+    if (flipping && reason.trim().length < 3) local.reason = 'Say why you are changing the verdict';
     setErrors(local);
     setMessage('');
+    setFailed(false);
     if (Object.keys(local).length) return;
 
     setBusy(true);
     try {
-      const saved = await api.saveWarehouseCheck(report.ReportID, { issueValid, actualCategory, customIssue, remarks });
-      setMessage('Warehouse check saved.');
+      const saved = await api.saveWarehouseCheck(report.ReportID, { issueValid, actualCategory, customIssue, remarks, reason: flipping ? reason : '' });
+      setMessage(check?.IssueValid ? 'Warehouse check updated.' : 'Warehouse check saved.');
+      setReason('');
       onSaved(saved);
     } catch (err) {
       setErrors(err.body?.fields || {});
       setMessage(err.message);
+      setFailed(true);
     } finally {
       setBusy(false);
     }
@@ -85,11 +120,23 @@ function CheckForm({ report, check, categories, onSaved, video }) {
         {errors.remarks && <span className="field-error">{errors.remarks}</span>}
       </label>
 
-      {message && <div className={`alert ${Object.keys(errors).length ? 'error' : 'success'}`}>{message}</div>}
+      {flipping && (
+        <label>
+          Why are you changing the verdict? *
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Selected the wrong option by mistake" />
+          {errors.reason && <span className="field-error">{errors.reason}</span>}
+        </label>
+      )}
+      {!atWarehouse && check?.IssueValid && (
+        <p className="muted small">This product has left the warehouse. You can still correct the check; the change is recorded.</p>
+      )}
+
+      {message && <div className={`alert ${failed || Object.keys(errors).length ? 'error' : 'success'}`}>{message}</div>}
       <div className="actions">
         <button className="btn primary" disabled={busy}>{busy ? 'Saving…' : check?.IssueValid ? 'Update check' : 'Save check'}</button>
       </div>
       </form>
+      <CorrectionHistory rows={history} />
       {video}
       </div>
     </section>
@@ -102,10 +149,13 @@ export default function WarehouseCheck() {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [showPune, setShowPune] = useState(false);
+  const [corrections, setCorrections] = useState([]);
 
+  const loadCorrections = () => api.checkHistory(id).then(setCorrections).catch(() => setCorrections([]));
   useEffect(() => {
     api.getReport(id).then(setData).catch((e) => setError(e.message));
-  }, [id]);
+    loadCorrections();
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!['warehouse', 'admin'].includes(user.role)) return <Navigate to="/" replace />;
   if (error && !data) return <div className="alert error">{error}</div>;
@@ -114,6 +164,7 @@ export default function WarehouseCheck() {
   const { report, history } = data;
   const check = data.warehouseCheck;
   const setCheck = (c) => setData((d) => ({ ...d, warehouseCheck: c }));
+  const onCheckSaved = (c) => { setCheck(c); loadCorrections(); };
   const atWarehouse = report.HandlingStatus === 'Sent to Warehouse';
   // The Pune office (agent) part is complete: status, issue report and video are all in.
   const puneDone = missingSteps(report).length === 0;
@@ -128,7 +179,10 @@ export default function WarehouseCheck() {
       </div>
 
       {!atWarehouse && (
-        <div className="alert warn">This product is no longer marked “Sent to Warehouse” (status: {report.HandlingStatus}), so it can't be checked here.</div>
+        <div className="alert warn">
+          This product is no longer marked “Sent to Warehouse” (status: {report.HandlingStatus}).
+          {check?.IssueValid ? ' You can still correct the saved check below.' : " It can't be checked here."}
+        </div>
       )}
 
       <div className="pune-wrap">
@@ -178,14 +232,17 @@ export default function WarehouseCheck() {
         <p className="muted small">Last checked {formatDateTime(check.CheckedAt)} by {agentName(check.CheckedBy)}.</p>
       )}
 
-      {atWarehouse && (
+      {/* A first check needs the product at the warehouse; a saved check can always be corrected. */}
+      {(atWarehouse || check?.IssueValid) && (
         <CheckForm
           key={report.ReportID}
           report={report}
           check={check}
           categories={appConfig?.issueCategories[report.ProductType] || []}
-          onSaved={setCheck}
-          video={
+          onSaved={onCheckSaved}
+          history={corrections}
+          atWarehouse={atWarehouse}
+          video={atWarehouse ? (
             <VideoCard
               embedded
               report={report}
@@ -197,7 +254,12 @@ export default function WarehouseCheck() {
               title="Warehouse video (up to 90 seconds)"
               onUploaded={setCheck}
             />
-          }
+          ) : check?.VideoURL ? (
+            <div className="video-embedded">
+              <h3>Warehouse video</h3>
+              <p className="small"><a href={check.VideoURL} target="_blank" rel="noreferrer">Open in WorkDrive</a> <span className="muted">· {formatDateTime(check.VideoUploadedAt)}</span></p>
+            </div>
+          ) : null}
         />
       )}
     </>

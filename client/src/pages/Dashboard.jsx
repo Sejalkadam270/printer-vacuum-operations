@@ -4,6 +4,7 @@ import { api } from '../api/client.js';
 import ProductImage from '../components/ProductImage.jsx';
 import { PRODUCT_LABELS } from '../utils/format.js';
 import { missingSteps } from '../utils/progress.js';
+import { AgreementStat } from '../components/Agreement.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const reportsLink = (filters) =>
@@ -239,12 +240,14 @@ export default function Dashboard() {
     <>
       <h1>Dashboard</h1>
       <Unfinished rows={unfinished} admin={user.role === 'admin'} agentName={agentName} />
-      <section className="stats">
+      <section className={`stats${data.agreement ? ' stats-6' : ''}`}>
         <Stat label="Today's reports"  value={overall.today}                      to={reportsLink({ today: '1' })} />
         <Stat label="Total reports"    value={overall.total}                      to="/reports" />
         <Stat label="Attended"         value={overall.byStatus.Attended}          tone="ok"   to={reportsLink({ status: 'Attended' })} />
         <Stat label="Unattended"       value={overall.byStatus.Unattended}        tone="warn" to={reportsLink({ status: 'Unattended' })} />
         <Stat label="Sent to Warehouse" value={overall.byStatus['Sent to Warehouse']} tone="info" to={reportsLink({ status: 'Sent to Warehouse' })} />
+        {/* Admins only: the server sends `agreement` to admins and never to agents. */}
+        {data.agreement && <AgreementStat g={data.agreement} to="/agents" />}
       </section>
 
       <section className="product-grid">

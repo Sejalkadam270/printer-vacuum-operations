@@ -8,6 +8,7 @@ export const TABS = {
   labelPrints: 'LabelPrints',
   users: 'Users',
   warehouseChecks: 'WarehouseChecks',
+  checkHistory: 'CheckHistoryWarehouse',
 };
 
 export const HEADERS = {
@@ -28,6 +29,10 @@ export const HEADERS = {
   WarehouseChecks: [
     'ReportID', 'AWB', 'IssueValid', 'ActualCategory', 'CustomIssue', 'Remarks',
     'VideoURL', 'VideoFileID', 'VideoUploadedAt', 'CheckedBy', 'CheckedAt', 'UpdatedAt',
+  ],
+  // One row per correction of a warehouse verdict: what it was, what it became, who, when, why.
+  CheckHistoryWarehouse: [
+    'ReportID', 'AWB', 'FromValid', 'ToValid', 'FromCategory', 'ToCategory', 'Reason', 'ChangedBy', 'ChangedAt',
   ],
 };
 
