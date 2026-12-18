@@ -7,12 +7,16 @@ import { asyncHandler, HttpError } from '../middleware/errors.js';
 
 // User management (admins only; mounted behind requireRole('admin')).
 // Approve / reject sign-ups, create logins, change roles, deactivate / reactivate and reset
-// passwords. Admin logins can't be changed here, so an admin can't lock other admins out.
+// passwords. Admins can create other admins and deactivate / reactivate / reset them, but
+// nobody can change their own login here, an admin's role can't be changed (no demotion or
+// promotion through PATCH), and the last active admin can't be deactivated.
 
 const router = Router();
 const MANAGED_ROLES = ['agent', 'warehouse'];
+const CREATE_ROLES = ['agent', 'warehouse', 'admin'];
 const STATUSES = ['active', 'inactive', 'rejected'];
 const roleSchema = z.enum(MANAGED_ROLES, { errorMap: () => ({ message: 'Choose Agent or Warehouse' }) });
+const createRoleSchema = z.enum(CREATE_ROLES, { errorMap: () => ({ message: 'Choose Agent, Warehouse or Admin' }) });
 
 // Pending sign-ups first, then reset requests, then everyone else by role and name.
 const rank = (u) => (u.status === 'pending' ? 0 : u.resetRequestedAt && u.status === 'active' ? 1 : 2);
@@ -26,7 +30,7 @@ router.get('/', asyncHandler(async (req, res) => {
 // POST /api/users { name, username, password, role } -> active login; the person must pick
 // their own password at the first login (the admin knows this one).
 router.post('/', asyncHandler(async (req, res) => {
-  const input = z.object({ name: nameSchema, username: usernameSchema, password: passwordSchema, role: roleSchema }).parse(req.body);
+  const input = z.object({ name: nameSchema, username: usernameSchema, password: passwordSchema, role: createRoleSchema }).parse(req.body);
   const taken = { error: 'Please check the highlighted fields', fields: { username: `Username "${input.username}" is already taken` } };
   if (await accounts.findByUsername(input.username)) return res.status(400).json(taken);
   try {
@@ -36,6 +40,7 @@ router.post('/', asyncHandler(async (req, res) => {
       mustChangePassword: accounts.selfService,
     });
     const approved = await accounts.update(account.id, { approvedBy: req.user.id, approvedAt: new Date().toISOString() });
+    if (input.role === 'admin') console.log(`[users] Admin ${req.user.username} created admin ${input.username}`);
     res.status(201).json(publicAccount(approved || account));
   } catch (err) {
     if (err.status === 409) return res.status(400).json(taken);
@@ -47,8 +52,13 @@ async function managedAccount(req) {
   const account = await accounts.get(req.params.id, { fresh: true });
   if (!account) throw new HttpError(404, 'User not found');
   if (account.id === req.user.id) throw new HttpError(403, "You can't change your own login here");
-  if (!MANAGED_ROLES.includes(account.role)) throw new HttpError(403, 'Admin logins can only be changed on the server');
+  if (!CREATE_ROLES.includes(account.role)) throw new HttpError(403, 'This login can only be changed on the server');
   return account;
+}
+
+// Active admins other than the given account.
+async function otherActiveAdmins(accountId) {
+  return (await accounts.list()).filter((u) => u.role === 'admin' && u.status === 'active' && u.id !== accountId).length;
 }
 
 // PATCH /api/users/:id { status?, role? }
@@ -72,9 +82,20 @@ router.patch('/:id', asyncHandler(async (req, res) => {
       patch.approvedAt = new Date().toISOString();
     }
   }
-  if (input.role && input.role !== account.role) patch.role = input.role;
+  if (input.role && input.role !== account.role) {
+    if (account.role === 'admin') throw new HttpError(403, "An admin's role can't be changed");
+    patch.role = input.role;
+  }
+  if (account.role === 'admin') {
+    if (patch.status && !['active', 'inactive'].includes(patch.status)) throw new HttpError(403, 'Admins can only be deactivated or reactivated');
+    if (patch.status === 'inactive' && account.status === 'active' && !(await otherActiveAdmins(account.id))) {
+      throw new HttpError(403, "You can't deactivate the last active admin");
+    }
+  }
   if (!Object.keys(patch).length) return res.json(publicAccount(account));
-  res.json(publicAccount(await accounts.update(account.id, patch)));
+  const updated = await accounts.update(account.id, patch);
+  if (account.role === 'admin' && patch.status) console.log(`[users] Admin ${req.user.username} set admin ${account.username} to ${patch.status}`);
+  res.json(publicAccount(updated));
 }));
 
 // POST /api/users/:id/reset-password -> { temporaryPassword }, shown to the admin once.
@@ -84,6 +105,7 @@ router.post('/:id/reset-password', asyncHandler(async (req, res) => {
   const password = temporaryPassword();
   await accounts.setPassword(account.id, password);
   const updated = await accounts.update(account.id, { mustChangePassword: true, resetRequestedAt: null });
+  if (account.role === 'admin') console.log(`[users] Admin ${req.user.username} reset the password of admin ${account.username}`);
   res.json({ user: publicAccount(updated || account), temporaryPassword: password });
 }));
 

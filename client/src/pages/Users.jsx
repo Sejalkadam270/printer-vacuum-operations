@@ -4,9 +4,10 @@ import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDateTime } from '../utils/format.js';
 
-// Admins approve sign-ups, create agent and warehouse logins, change roles, deactivate /
+// Admins approve sign-ups, create agent, warehouse and admin logins, change roles, deactivate /
 // reactivate them and reset forgotten passwords (temporary password, changed at next login).
-// Admin logins are created on the server (npm run user:create) and can't be changed here.
+// Other admins can be deactivated / reactivated / reset, but an admin's role can't be changed,
+// you can't change your own login here, and the last active admin can't be deactivated.
 
 const ROLE_LABELS = { admin: 'Admin', agent: 'Agent', warehouse: 'Warehouse' };
 const STATUS_BADGES = {
@@ -108,6 +109,7 @@ function CreateUserForm({ onCreated }) {
     e.preventDefault();
     setErrors({});
     setMessage(null);
+    if (form.role === 'admin' && !window.confirm(`Create an admin login for ${form.name || 'this person'}? Admins have full access, including managing all logins.`)) return;
     setBusy(true);
     try {
       const user = await api.createUser(form);
@@ -132,7 +134,9 @@ function CreateUserForm({ onCreated }) {
           <select value={form.role} onChange={set('role')}>
             <option value="agent">Agent</option>
             <option value="warehouse">Warehouse</option>
+            <option value="admin">Admin</option>
           </select>
+          {form.role === 'admin' && <span className="field-error">This person will have full access, including managing all logins.</span>}
         </label>
         <label>
           Full name *
@@ -160,7 +164,8 @@ function CreateUserForm({ onCreated }) {
 
 function UserRow({ u, me, onChanged, onTempPassword }) {
   const { busy, error, run } = useAction(onChanged);
-  const managed = u.role !== 'admin' && u.id !== me.id;
+  const managed = u.id !== me.id;
+  const isAdmin = u.role === 'admin';
 
   const resetPassword = async () => {
     if (!window.confirm(`Reset the password of ${u.name}? Their current password stops working and they get a temporary one.`)) return;
@@ -173,7 +178,7 @@ function UserRow({ u, me, onChanged, onTempPassword }) {
       <td><strong>{u.name}</strong></td>
       <td>{u.username}</td>
       <td>
-        {managed && u.status !== 'rejected' ? (
+        {managed && !isAdmin && u.status !== 'rejected' ? (
           <select value={u.role} disabled={busy} onChange={(e) => run(() => api.updateUser(u.id, { role: e.target.value }))}>
             <option value="agent">Agent</option>
             <option value="warehouse">Warehouse</option>
@@ -188,7 +193,7 @@ function UserRow({ u, me, onChanged, onTempPassword }) {
       <td className="small">{formatDateTime(u.createdAt)}</td>
       <td>
         {!managed ? (
-          <span className="muted small">{u.id === me.id ? 'You' : 'Managed on server'}</span>
+          <span className="muted small">You</span>
         ) : (
           <div className="inline-form">
             {u.status === 'active' && (
@@ -198,7 +203,7 @@ function UserRow({ u, me, onChanged, onTempPassword }) {
               <button
                 className="btn ghost small"
                 disabled={busy}
-                onClick={() => window.confirm(`Deactivate ${u.name}? They will be logged out and can't log in until reactivated.`) && run(() => api.updateUser(u.id, { status: 'inactive' }))}
+                onClick={() => window.confirm(`Deactivate ${isAdmin ? 'admin ' : ''}${u.name}? They will be logged out and can't log in until reactivated.`) && run(() => api.updateUser(u.id, { status: 'inactive' }))}
               >
                 Deactivate
               </button>
