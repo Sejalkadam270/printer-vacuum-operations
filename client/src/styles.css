@@ -235,15 +235,6 @@ a  { color: var(--primary); }
   position: relative;
   overflow: hidden;
 }
-.stat::after {
-  content: '';
-  position: absolute;
-  top: -16px; right: -16px;
-  width: 64px; height: 64px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: .05;
-}
 .stat:hover { box-shadow: var(--shadow); transform: translateY(-1px); }
 .stat.ok   { border-left-color: var(--ok); }
 .stat.warn { border-left-color: var(--warn); }

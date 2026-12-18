@@ -121,6 +121,7 @@ router.patch('/:id/assign', requireRole('admin'), asyncHandler(async (req, res) 
   const now = nowStamp();
   const updated = await store.updateReport(report.ReportID, {
     AssignedAgent: agentId,
+    AssignedAgentName: agent.name,
     AssignedAt: now,
     AssignedBy: req.user.id,
     UpdatedAt: now,
@@ -165,6 +166,7 @@ router.post('/', staffOnly, asyncHandler(async (req, res) => {
     HandlingStatus: DEFAULT_STATUS,
     // ASSUMPTION: the agent who creates a report owns it until an admin reassigns it (Step 7).
     AssignedAgent: req.user.role === 'agent' ? req.user.id : '',
+    AssignedAgentName: req.user.role === 'agent' ? req.user.name : '',
     AssignedAt: req.user.role === 'agent' ? now : '',
     AssignedBy: req.user.role === 'agent' ? 'self' : '',
     LabelPrintCount: '0',

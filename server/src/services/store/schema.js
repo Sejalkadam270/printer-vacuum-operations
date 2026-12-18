@@ -21,6 +21,8 @@ export const HEADERS = {
     'VideoURL', 'VideoFileID', 'VideoUploadedAt',
     'LastLabelPrintedBy', 'LastLabelPrintedAt', 'LabelPrintCount',
     'CompletedAt', 'UpdatedAt', 'SerialNumber',
+    // Display only, so the Sheet shows who the agent is. The app itself always uses AssignedAgent (the ID).
+    'AssignedAgentName',
   ],
   StatusHistory: ['ReportID', 'AWB', 'FromStatus', 'ToStatus', 'ChangedBy', 'ChangedAt', 'Notes'],
   Assignments: ['ReportID', 'AgentID', 'AssignedBy', 'AssignedAt'],
